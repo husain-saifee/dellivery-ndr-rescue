@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agent.llm import LLMClient
 from app.agent.orchestrator import process_customer_message, start_conversation
 from app.api import (
     emit_sse,
@@ -199,11 +200,16 @@ async def send_chat_message(
             conv.tms_api_key = fallback_key
             db.commit()
 
+    byok_key = (request.headers.get("X-Gemini-Api-Key") or "").strip() or None
+    if byok_key and len(byok_key) >= 12:
+        register_sensitive_secret(byok_key)
+
     result = await process_customer_message(
         db,
         conv,
         body.text,
         tms_client=tms_client,
+        llm_client=LLMClient(api_key=byok_key) if byok_key else None,
     )
     emit_sse(
         request,
@@ -214,4 +220,5 @@ async def send_chat_message(
 
     payload = _build_session_payload(db, conv)
     payload["replies"] = result.messages
+    payload["model_used"] = result.model_used
     return payload

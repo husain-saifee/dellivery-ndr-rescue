@@ -13,6 +13,29 @@ import type {
   VoiceCallRecord,
 } from "./types";
 
+const GEMINI_KEY_STORAGE = "ndr_gemini_session_key";
+
+export function getSessionGeminiKey(): string {
+  try {
+    return window.sessionStorage.getItem(GEMINI_KEY_STORAGE)?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setSessionGeminiKey(key: string): void {
+  try {
+    const clean = key.trim();
+    if (clean) {
+      window.sessionStorage.setItem(GEMINI_KEY_STORAGE, clean);
+    } else {
+      window.sessionStorage.removeItem(GEMINI_KEY_STORAGE);
+    }
+  } catch {
+    // Ignore storage restriction errors in private browsing sandboxes.
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -421,10 +444,16 @@ export async function sendChatMessage(
   id: string,
   text: string
 ): Promise<ChatSessionResponse> {
+  const sessionKey = getSessionGeminiKey();
+  const headers: Record<string, string> = {};
+  if (sessionKey) {
+    headers["X-Gemini-Api-Key"] = sessionKey;
+  }
   const raw = await requestJson<Record<string, unknown>>(
     `/api/chat/sessions/${encodeURIComponent(id)}/messages`,
     {
       method: "POST",
+      headers,
       body: JSON.stringify({ text }),
     }
   );
@@ -444,5 +473,6 @@ export async function sendChatMessage(
     tms_actions: Array.isArray(raw.tms_actions)
       ? (raw.tms_actions as TmsAction[])
       : undefined,
+    model_used: typeof raw.model_used === "string" ? raw.model_used : undefined,
   };
 }

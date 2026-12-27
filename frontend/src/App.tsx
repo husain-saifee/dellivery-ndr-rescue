@@ -3,9 +3,12 @@ import { MotionConfig } from "motion/react";
 import {
   fetchHealth,
   fetchOpsConversations,
+  getSessionGeminiKey,
   seedSandboxDemo,
+  setSessionGeminiKey,
   syncTms,
 } from "./api";
+import { ApiKeyModal } from "./components/ApiKeyModal";
 import { BrandConfigModal } from "./components/BrandConfigModal";
 import { CommandPalette } from "./components/CommandPalette";
 import { TopNav } from "./components/TopNav";
@@ -31,6 +34,10 @@ export function App() {
   const [sseTick, setSseTick] = useState(0);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [brandsOpen, setBrandsOpen] = useState(false);
+  const [apiKeyOpen, setApiKeyOpen] = useState(false);
+  const [sessionGeminiKey, setSessionGeminiKeyState] = useState(() =>
+    getSessionGeminiKey()
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteConvs, setPaletteConvs] = useState<ConversationSummary[]>([]);
   const [jumpConvId, setJumpConvId] = useState<string | null>(null);
@@ -164,6 +171,18 @@ export function App() {
     }
   };
 
+  const needsGeminiKey = llmProvider === "unconfigured";
+
+  const handleSaveSessionKey = useCallback((key: string) => {
+    setSessionGeminiKey(key);
+    setSessionGeminiKeyState(key);
+  }, []);
+
+  const handleClearSessionKey = useCallback(() => {
+    setSessionGeminiKey("");
+    setSessionGeminiKeyState("");
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <div
@@ -178,6 +197,8 @@ export function App() {
           onNavigate={(path) => navigate(path)}
           sseConnected={sseConnected}
           llmProvider={llmProvider}
+          hasSessionKey={Boolean(sessionGeminiKey)}
+          onOpenApiKey={() => setApiKeyOpen(true)}
           onSeedSandbox={handleSeedSandbox}
           onSyncTms={handleSyncTms}
           onOpenBrands={() => setBrandsOpen(true)}
@@ -190,6 +211,9 @@ export function App() {
           <WhatsAppChat
             initialAwb={routeAwb}
             sseTick={sseTick}
+            needsGeminiKey={needsGeminiKey}
+            hasSessionKey={Boolean(sessionGeminiKey)}
+            onOpenApiKey={() => setApiKeyOpen(true)}
             onInspectInOps={(awb) => navigate("/", awb)}
           />
         ) : (
@@ -213,6 +237,14 @@ export function App() {
           onSaved={() => setRefreshNonce((n) => n + 1)}
         />
 
+        <ApiKeyModal
+          open={apiKeyOpen}
+          currentKey={sessionGeminiKey}
+          onSave={handleSaveSessionKey}
+          onClear={handleClearSessionKey}
+          onClose={() => setApiKeyOpen(false)}
+        />
+
         <CommandPalette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
@@ -223,6 +255,9 @@ export function App() {
           }}
           onNavigate={(path) => navigate(path)}
           onOpenBrands={() => setBrandsOpen(true)}
+          onOpenApiKey={() => setApiKeyOpen(true)}
+          needsGeminiKey={needsGeminiKey}
+          hasSessionKey={Boolean(sessionGeminiKey)}
           onSyncTms={handleSyncTms}
           onSeedSandbox={handleSeedSandbox}
         />

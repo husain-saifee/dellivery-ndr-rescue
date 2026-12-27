@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
+  KeyRound,
   MessageCircle,
   PackagePlus,
   RefreshCw,
@@ -23,6 +24,9 @@ interface CommandPaletteProps {
   onSelectConversation: (id: string) => void;
   onNavigate: (path: "/" | "/chat") => void;
   onOpenBrands: () => void;
+  onOpenApiKey?: () => void;
+  needsGeminiKey?: boolean;
+  hasSessionKey?: boolean;
   onSyncTms: () => void;
   onSeedSandbox: () => void;
 }
@@ -35,7 +39,7 @@ interface PaletteItem {
   avatarText?: string;
   avatarColor?: string;
   statusDot?: string;
-  icon?: "sim" | "brands" | "sync" | "seed";
+  icon?: "sim" | "brands" | "sync" | "seed" | "key";
   onSelect: () => void;
 }
 
@@ -46,6 +50,9 @@ export function CommandPalette({
   onSelectConversation,
   onNavigate,
   onOpenBrands,
+  onOpenApiKey,
+  needsGeminiKey = false,
+  hasSessionKey = false,
   onSyncTms,
   onSeedSandbox,
 }: CommandPaletteProps) {
@@ -126,6 +133,25 @@ export function CommandPalette({
           onClose();
         },
       },
+      ...(needsGeminiKey && onOpenApiKey
+        ? [
+            {
+              id: "act-key",
+              group: "Actions" as const,
+              label: hasSessionKey
+                ? "Manage Gemini API key"
+                : "Connect Gemini API key",
+              sublabel: hasSessionKey
+                ? "Update or clear your session-only key"
+                : "Add a browser-only key for hard turns",
+              icon: "key" as const,
+              onSelect: () => {
+                onOpenApiKey();
+                onClose();
+              },
+            },
+          ]
+        : []),
       {
         id: "act-seed",
         group: "Actions",
@@ -153,6 +179,9 @@ export function CommandPalette({
     onNavigate,
     onSelectConversation,
     onOpenBrands,
+    onOpenApiKey,
+    needsGeminiKey,
+    hasSessionKey,
     onSyncTms,
     onSeedSandbox,
     onClose,
@@ -196,6 +225,8 @@ export function CommandPalette({
         return <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />;
       case "sync":
         return <RefreshCw className="h-4 w-4" strokeWidth={1.75} />;
+      case "key":
+        return <KeyRound className="h-4 w-4" strokeWidth={1.75} />;
       default:
         return <PackagePlus className="h-4 w-4" strokeWidth={1.75} />;
     }

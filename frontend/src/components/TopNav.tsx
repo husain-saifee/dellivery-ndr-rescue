@@ -1,12 +1,14 @@
 import { useRef } from "react";
 import { motion } from "motion/react";
-import { RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { KeyRound, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 
 interface TopNavProps {
   currentPath: "/" | "/chat";
   onNavigate: (path: "/" | "/chat") => void;
   sseConnected: boolean;
   llmProvider?: string;
+  hasSessionKey?: boolean;
+  onOpenApiKey?: () => void;
   onSeedSandbox?: () => void;
   onSyncTms?: () => void;
   onOpenBrands?: () => void;
@@ -25,6 +27,8 @@ export function TopNav({
   onNavigate,
   sseConnected,
   llmProvider,
+  hasSessionKey = false,
+  onOpenApiKey,
   onSeedSandbox,
   onSyncTms,
   onOpenBrands,
@@ -42,11 +46,14 @@ export function TopNav({
     el.style.setProperty("--my", `${e.clientY - rect.top}px`);
   };
 
+  const needsGeminiKey = llmProvider === "unconfigured";
   const statusTooltip = [
     sseConnected ? "Live updates connected" : "Reconnecting live updates",
     llmProvider
-      ? llmProvider === "unconfigured"
-        ? "Model: unconfigured"
+      ? needsGeminiKey
+        ? hasSessionKey
+          ? "Model: session Gemini key"
+          : "Model: Tier-1 mode (no server key)"
         : `Model: ${llmProvider}`
       : null,
   ]
@@ -57,11 +64,11 @@ export function TopNav({
     <header className="sticky top-0 z-30 shrink-0 px-3 pt-2.5 sm:px-5 sm:pt-3">
       <div
         onPointerMove={handlePointerMove}
-        className="specular-host liquid-nav relative mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-2 overflow-hidden rounded-2xl px-3 text-white sm:gap-4 sm:px-4"
+        className="specular-host liquid-nav relative mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-1.5 overflow-hidden rounded-2xl px-2.5 text-white sm:gap-4 sm:px-4"
       >
         <span ref={glintRef} aria-hidden="true" className="specular-layer" />
 
-        <div className="relative z-10 flex min-w-0 items-center gap-2.5 sm:gap-4">
+        <div className="relative z-10 flex min-w-0 items-center gap-1.5 sm:gap-4">
           <button
             type="button"
             onClick={() => onNavigate("/")}
@@ -102,7 +109,7 @@ export function TopNav({
                   type="button"
                   onClick={() => onNavigate(item.path)}
                   aria-current={active ? "page" : undefined}
-                  className={`relative z-10 whitespace-nowrap rounded-lg px-3 py-1 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright ${
+                  className={`relative z-10 whitespace-nowrap rounded-lg px-2 py-1 text-[12.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright sm:px-3 sm:text-[13px] ${
                     active ? "text-canopy-ink" : "text-white/80 hover:text-white"
                   }`}
                 >
@@ -139,7 +146,7 @@ export function TopNav({
           )}
         </div>
 
-        <div className="relative z-10 flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="relative z-10 flex shrink-0 items-center gap-1 sm:gap-2">
           <span
             title={statusTooltip}
             className="hidden items-center gap-1.5 px-2 text-xs font-medium text-white/80 sm:inline-flex"
@@ -152,6 +159,33 @@ export function TopNav({
             />
             {sseConnected ? "Live" : "Offline"}
           </span>
+
+          {needsGeminiKey && onOpenApiKey && (
+            <button
+              type="button"
+              onClick={onOpenApiKey}
+              aria-label={
+                hasSessionKey
+                  ? "Manage session Gemini API key"
+                  : "Add Gemini API key"
+              }
+              title={
+                hasSessionKey
+                  ? "Session Gemini key active — click to update or clear"
+                  : "No server key — click to add a Gemini key for hard turns"
+              }
+              className={`press-tactile inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright sm:w-auto sm:px-2.5 ${
+                hasSessionKey
+                  ? "border-[#34d399]/35 bg-[#34d399]/14 text-white hover:bg-[#34d399]/22"
+                  : "border-marigold-bright/45 bg-marigold-bright/16 text-[#fde5b3] hover:bg-marigold-bright/24"
+              }`}
+            >
+              <KeyRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="hidden sm:inline">
+                {hasSessionKey ? "Key set" : "Add key"}
+              </span>
+            </button>
+          )}
 
           {currentPath === "/" && (
             <>
@@ -172,7 +206,7 @@ export function TopNav({
                   onClick={onSyncTms}
                   disabled={syncing}
                   aria-label="Sync TMS"
-                  className="press-tactile inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/18 bg-white/8 px-2.5 text-[13px] font-medium text-white hover:bg-white/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright disabled:opacity-50"
+                  className="press-tactile inline-flex h-8 w-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/18 bg-white/8 text-[13px] font-medium text-white hover:bg-white/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright disabled:opacity-50 sm:w-auto sm:px-2.5"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
@@ -189,9 +223,12 @@ export function TopNav({
                   type="button"
                   onClick={onSeedSandbox}
                   disabled={seeding}
-                  className="btn-sheen inline-flex h-8 items-center whitespace-nowrap rounded-xl bg-marigold-bright px-3.5 text-[13px] font-semibold text-canopy-ink shadow-xs hover:bg-[#f7bd5c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-60"
+                  className="btn-sheen inline-flex h-8 items-center whitespace-nowrap rounded-xl bg-marigold-bright px-2.5 text-[12.5px] font-semibold text-canopy-ink shadow-xs hover:bg-[#f7bd5c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-60 sm:px-3.5 sm:text-[13px]"
                 >
-                  {seeding ? "Seeding…" : "Seed demo"}
+                  <span className="sm:hidden">{seeding ? "…" : "Seed"}</span>
+                  <span className="hidden sm:inline">
+                    {seeding ? "Seeding…" : "Seed demo"}
+                  </span>
                 </button>
               )}
             </>

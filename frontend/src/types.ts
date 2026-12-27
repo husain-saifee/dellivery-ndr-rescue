@@ -192,4 +192,5 @@ export interface ChatSessionResponse {
   messages: ChatMessage[];
   timeline_events?: TimelineEvent[];
   tms_actions?: TmsAction[];
+  model_used?: string;
 }

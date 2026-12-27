@@ -693,3 +693,78 @@ def test_red_team_regressions_dophr_link_optout_fake_claim_and_det_date() -> Non
     ext_pre = LLMExtractionResult(intent="prepaid", detected_language="hinglish", switch_to_prepaid=True)
     dec_paid = evaluate_turn(ctx_hi, ext_pre, "bhai paise pehle hi gpay se de diye hain")
     assert dec_paid.intent == "already_paid" and dec_paid.next_state == "ESCALATED_HUMAN" and dec_paid.tms_write is None
+
+
+@pytest.mark.real_llm_class
+def test_byok_gemini_header_isolated_and_never_persisted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.safety.pii import _mask_for_log
+
+    engine, sf = _make_db(tmp_path, "byok.db")
+    captured_keys: list[str | None] = []
+    fake_byok = "test-session-key-never-persist-9988"
+
+    async def fake_classify(self: LLMClient, **kwargs: Any) -> LLMExtractionResult:
+        captured_keys.append(self._explicit_api_key)
+        return LLMExtractionResult(
+            intent="clarify",
+            detected_language="en",
+            draft_reply="Happy to help — what day works best?",
+            model_used="gemini-3.5-flash-lite",
+        )
+
+    def override_get_db():
+        with sf() as db:
+            yield db
+
+    monkeypatch.setattr(LLMClient, "classify_and_extract", fake_classify)
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with sf() as db:
+            ship = Shipment(
+                tms_api_key_hash="default",
+                awb="DLV_BYOK_1",
+                brand_id="wakefit",
+                brand_name="Wakefit",
+                reason_code="CUSTOMER_NOT_REACHABLE",
+                cod_amount=799.0,
+                status="NDR",
+                pii_vault={"customer_name": "Asha"},
+            )
+            db.add(ship)
+            db.commit()
+
+        with TestClient(app) as client:
+            sess = client.post("/api/chat/sessions", json={"awb": "DLV_BYOK_1"})
+            assert sess.status_code == 200
+            conv_id = sess.json()["conversation"]["id"]
+
+            # Ambiguous compound turn bypasses Tier-1 fast_nlu and hits LLMClient
+            r_hdr = client.post(
+                f"/api/chat/sessions/{conv_id}/messages",
+                json={"text": "hmm maybe later after checking with my office friend"},
+                headers={"X-Gemini-Api-Key": fake_byok},
+            )
+            assert r_hdr.status_code == 200
+            body = r_hdr.json()
+            assert body["model_used"] == "gemini-3.5-flash-lite"
+            assert fake_byok not in json.dumps(body)
+            assert captured_keys == [fake_byok]
+            assert fake_byok not in _mask_for_log(f"leaky {fake_byok} line")
+
+            r_none = client.post(
+                f"/api/chat/sessions/{conv_id}/messages",
+                json={"text": "give me 10% discount or explain your policy please"},
+            )
+            assert r_none.status_code == 200
+            assert len(captured_keys) == 2, f"unexpected model_used={r_none.json().get('model_used')}"
+            assert captured_keys[-1] is None
+
+        with sf() as db:
+            conv = db.get(Conversation, conv_id)
+            assert conv is not None
+            assert fake_byok not in (conv.tms_api_key or "")
+            assert all(fake_byok not in (m.text_display or "") and fake_byok not in (m.text_masked or "") for m in db.query(Message).all())
+            assert all(fake_byok not in json.dumps(ev.metadata_masked or {}) for ev in db.query(TimelineEvent).all())
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

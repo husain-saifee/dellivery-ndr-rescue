@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   CheckCheck,
   ChevronDown,
+  KeyRound,
   Loader2,
   MessageCircle,
   RefreshCw,
@@ -41,6 +42,9 @@ import {
 interface WhatsAppChatProps {
   initialAwb?: string | null;
   sseTick: number;
+  needsGeminiKey?: boolean;
+  hasSessionKey?: boolean;
+  onOpenApiKey?: () => void;
   onInspectInOps: (awb: string) => void;
 }
 
@@ -125,6 +129,9 @@ function getOutcomeBanner(
 export function WhatsAppChat({
   initialAwb,
   sseTick,
+  needsGeminiKey = false,
+  hasSessionKey = false,
+  onOpenApiKey,
   onInspectInOps,
 }: WhatsAppChatProps) {
   const [availableList, setAvailableList] = useState<ConversationSummary[]>([]);
@@ -139,6 +146,7 @@ export function WhatsAppChat({
   const [sending, setSending] = useState(false);
   const [composerText, setComposerText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [keyRejected, setKeyRejected] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const chatCardRef = useRef<HTMLElement | null>(null);
@@ -261,6 +269,10 @@ export function WhatsAppChat({
     }
   };
 
+  useEffect(() => {
+    setKeyRejected(false);
+  }, [hasSessionKey]);
+
   const handleSend = async (textToSend: string) => {
     const trimmed = textToSend.trim();
     if (!session?.conversation.id || !trimmed || sending) return;
@@ -273,6 +285,15 @@ export function WhatsAppChat({
     try {
       const updated = await sendChatMessage(session.conversation.id, trimmed);
       setSession(updated);
+      if (
+        hasSessionKey &&
+        (updated.model_used === "unavailable" ||
+          updated.model_used === "best_effort_fallback")
+      ) {
+        setKeyRejected(true);
+      } else if (updated.model_used?.startsWith("gemini")) {
+        setKeyRejected(false);
+      }
       loadAvailableAwbs();
     } catch (err) {
       if (wasComposer) {
@@ -574,6 +595,41 @@ export function WhatsAppChat({
                 </div>
               )}
             </header>
+
+            <AnimatePresence>
+              {needsGeminiKey && (!hasSessionKey || keyRejected) && onOpenApiKey && (
+                <motion.div
+                  key="byok-strip"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden border-b border-marigold-border/80 bg-marigold-soft/90"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-[12.5px] text-canopy">
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <KeyRound
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 shrink-0 text-marigold-dark"
+                        strokeWidth={1.75}
+                      />
+                      <span>
+                        {keyRejected
+                          ? "Gemini key rejected or unreachable — using Tier-1 fallback."
+                          : "Tier-1 mode active. Add a Gemini key for hard multi-turn replies."}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onOpenApiKey}
+                      className="press-tactile shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-[12px] font-semibold text-marigold-dark hover:bg-marigold-bright/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
+                    >
+                      {keyRejected ? "Update key" : "Add key"}
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <AnimatePresence>
               {outcomeBanner && (
