@@ -445,7 +445,7 @@ def test_brand_enforcement_takeover_abuse_terminal_error_and_voice_fallback(tmp_
             process_customer_message(
                 db,
                 c5,
-                "Deliver tomorrow morning",
+                "Delivery boy didn't call! Deliver tomorrow morning",
                 tms_client=tms,
                 llm_client=_RaceLLM(),
                 reference_date=date(2026, 12, 28),

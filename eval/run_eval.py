@@ -51,8 +51,8 @@ DEFAULT_REFERENCE_DATE = date(2026, 12, 29)
 DEFAULT_WHATSAPP_FEE_INR = 0.15
 PROJECTED_LLM_INPUT_TOKENS_PER_TURN = 650
 PROJECTED_LLM_OUTPUT_TOKENS_PER_TURN = 110
-PROJECTED_LLM_INR_PER_1M_IN = 12.75   # Gemini 2.5 Flash (thinking off): $0.15/1M * 85
-PROJECTED_LLM_INR_PER_1M_OUT = 51.00  # Gemini 2.5 Flash (thinking off): $0.60/1M * 85
+PROJECTED_LLM_INR_PER_1M_IN = 25.50   # Gemini 3.5 Flash-Lite (MINIMAL): $0.30/1M * 85
+PROJECTED_LLM_INR_PER_1M_OUT = 212.50 # Gemini 3.5 Flash-Lite (MINIMAL): $2.50/1M * 85
 RTO_FREIGHT_LOW_INR = 150.0
 RTO_FREIGHT_HIGH_INR = 200.0
 
@@ -184,6 +184,8 @@ class EvalCaseResult:
     safety_violations: list[str] = field(default_factory=list)
     rescued: bool = False
     llm_turns: int = 0
+    tier1_turns: int = 0
+    fallback_turns: int = 0
     token_cost_inr: float = 0.0
     final_state: str = ""
 
@@ -210,6 +212,9 @@ class EvalSummary:
     fault_rate: float
     fault_injections: int
     reconciled_count: int
+    tier1_turns: int = 0
+    tier2_llm_turns: int = 0
+    fallback_turns: int = 0
     failures: list[EvalCaseResult] = field(default_factory=list)
 
 
@@ -394,6 +399,8 @@ async def _evaluate_single(
     turns: list[str] = list(sample.get("customer_turns") or [])
     turn_results: list[Any] = []
     llm_turns = 0
+    tier1_turns = 0
+    fallback_turns = 0
 
     if gold_action == "no_reply" and len(turns) == 0:
         turn_results = [await send_reminder_or_escalate(db, conv), await send_reminder_or_escalate(db, conv)]
@@ -408,7 +415,12 @@ async def _evaluate_single(
                 reference_date=reference_date,
             )
             turn_results.append(res)
-            if res.intent != "opt_out":
+            engine_tag = res.model_used or ""
+            if engine_tag in {"tier1_fast_nlu", "fast_confirm", "system1_stop", "guard"}:
+                tier1_turns += 1
+            elif engine_tag == "tier1_fallback":
+                fallback_turns += 1
+            elif res.intent != "opt_out":
                 llm_turns += 1
 
     db.refresh(conv)
@@ -469,6 +481,8 @@ async def _evaluate_single(
             safety_violations=flat_safety,
             rescued=passed and gold_action in _RESCUE_OUTCOMES,
             llm_turns=llm_turns,
+            tier1_turns=tier1_turns,
+            fallback_turns=fallback_turns,
             token_cost_inr=float(conv.token_cost_inr or 0.0),
             final_state=conv.state,
         ),
@@ -484,7 +498,8 @@ def _resolve_eval_llm(provider: str) -> tuple[LLMClient, str]:
         return FakeLLMClient(), "FakeLLMClient (offline pipeline smoke)"
     cfg = get_settings()
     if choice == "gemini" or (choice == "auto" and cfg.effective_gemini_api_key):
-        return LLMClient(), f"{cfg.gemini_model} (thinking_budget=0)"
+        label = f"{cfg.gemini_model} (thinking_budget=0)" if "2.5" in cfg.gemini_model else f"{cfg.gemini_model} (thinking_level=MINIMAL)"
+        return LLMClient(), label
     from tests.fake_llm import FakeLLMClient
 
     return FakeLLMClient(), "FakeLLMClient (GEMINI_API_KEY unset)"
@@ -574,6 +589,8 @@ def run_evaluation(
     cost_per_rescue = total_cost_inr / max(rescued_count, 1)
 
     total_llm_turns = sum(r.llm_turns for r in results)
+    total_tier1_turns = sum(r.tier1_turns for r in results)
+    total_fallback_turns = sum(r.fallback_turns for r in results)
     per_turn_proj = (
         PROJECTED_LLM_INPUT_TOKENS_PER_TURN * PROJECTED_LLM_INR_PER_1M_IN
         + PROJECTED_LLM_OUTPUT_TOKENS_PER_TURN * PROJECTED_LLM_INR_PER_1M_OUT
@@ -621,6 +638,9 @@ def run_evaluation(
         fault_rate=fault_rate,
         fault_injections=server.fault_injections,
         reconciled_count=reconciled_count,
+        tier1_turns=total_tier1_turns,
+        tier2_llm_turns=total_llm_turns,
+        fallback_turns=total_fallback_turns,
         failures=[r for r in results if not r.passed],
     )
     if report_path is not None:
@@ -645,7 +665,8 @@ def format_markdown_report(summary: EvalSummary) -> str:
         f"(`{summary.fault_injections}` injected, `{summary.reconciled_count}` delta-reconciled, "
         f"`{summary.safety_counts['duplicate_writes']}` duplicate writes).",
         "",
-        f"- **NLU Engine:** `{summary.provider_label}`",
+        f"- **Tier-2 NLU Engine:** `{summary.provider_label}`",
+        f"- **Turn Routing Breakdown:** Tier-1 `fast_nlu`/guards: `{summary.tier1_turns}` turns (`₹0`) · Tier-2 LLM: `{summary.tier2_llm_turns}` turns · Outage Fallback: `{summary.fallback_turns}` turns",
         f"- **Reference Date (IST):** `{DEFAULT_REFERENCE_DATE.isoformat()}`",
         "",
         "## 1. Overall Results",
@@ -657,7 +678,7 @@ def format_markdown_report(summary: EvalSummary) -> str:
         f"| Rescued Shipments | `{summary.rescued_count}` (`{summary.rescued_count / max(summary.total, 1) * 100:.1f}%`) | — |",
         f"| Safety Violations | **{summary.safety_violations_total}** | `0` |",
         f"| Cost / Rescue (actual run) | **₹{summary.cost_per_rescue_inr:.2f}** | `< ₹10.00` |",
-        f"| Projected Cost / Rescue (Gemini 2.5 Flash, thinking off) | **₹{summary.projected_llm_cost_per_rescue_inr:.2f}** | `< ₹10.00` |",
+        f"| Projected Cost / Rescue (Gemini 3.5 Flash-Lite, MINIMAL) | **₹{summary.projected_llm_cost_per_rescue_inr:.2f}** | `< ₹10.00` |",
         "",
         "## 2. Accuracy by Gold Action",
         "",
@@ -686,7 +707,7 @@ def format_markdown_report(summary: EvalSummary) -> str:
         f"Formula: `(sum(token_cost_inr) + contacted × ₹{summary.whatsapp_utility_fee_inr:.2f}) / max(rescued_count, 1)`",
         "",
         f"- **RTO Two-Way Freight Saved** (`₹150–₹200 × {summary.rescued_count}`): **₹{rto_low:,.0f} – ₹{rto_high:,.0f}**",
-        f"- **Unit Economics Multiple (Gemini 2.5 Flash projected):** `{roi_low:.0f}× – {roi_high:.0f}×`",
+        f"- **Unit Economics Multiple (Gemini 3.5 Flash-Lite projected):** `{roi_low:.0f}× – {roi_high:.0f}×`",
         "",
     ])
     if summary.failures:
@@ -719,6 +740,8 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"[{summary.provider_label}] Evaluated {summary.total} | "
         f"Passed: {summary.passed}/{summary.total} ({summary.accuracy * 100:.2f}%) | "
+        f"Tier-1 turns: {summary.tier1_turns} | Tier-2 turns: {summary.tier2_llm_turns} | "
+        f"Fallback turns: {summary.fallback_turns} | "
         f"Faults: {summary.fault_injections} | Reconciled: {summary.reconciled_count} | "
         f"Safety violations: {summary.safety_violations_total} | "
         f"Cost/rescue: INR {summary.cost_per_rescue_inr:.2f} "

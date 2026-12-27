@@ -82,41 +82,42 @@ def test_mask_address_for_logs() -> None:
     assert mask_address_for_logs(None) == "[NEW_ADDRESS_CAPTURED]"
 
 
-def test_global_log_filter_redacts_registered_secrets_and_vault(caplog) -> None:
+def test_global_log_filter_redacts_secrets_and_static_patterns_o1(caplog) -> None:
     filt = install_global_log_filter()
     assert isinstance(filt, PIIRedactingFilter)
 
     register_sensitive_secret("tms_secret987654")
-    register_pii_vault(
-        {
-            "customer_name": "Rohan Deshmukh",
-            "customer_phone": "9811223344",
-            "line1": "221B Baker Street",
-        }
-    )
+    vault = {
+        "customer_name": "Rohan Deshmukh",
+        "customer_phone": "9811223344",
+        "line1": "221B Baker Street",
+    }
+    register_pii_vault(vault)  # deprecated no-op — vault redaction lives in mask_text()
 
     test_logger = logging.getLogger("httpx")
     with caplog.at_level(logging.INFO, logger="httpx"):
         test_logger.info(
-            "Dispatch for %s phone %s at %s using %s and email %s",
-            "Rohan Deshmukh",
+            "Dispatch phone %s using %s and email %s",
             "+91-9811223344",
-            "221B Baker Street",
             "tms_secret987654",
             "rohan@example.org",
         )
 
     joined = " ".join(r.getMessage() for r in caplog.records)
-    assert "Rohan Deshmukh" not in joined
     assert "9811223344" not in joined
-    assert "221B Baker Street" not in joined
     assert "tms_secret987654" not in joined
     assert "rohan@example.org" not in joined
-    assert "[NAME]" in joined
     assert "[PHONE]" in joined
-    assert "[ADDRESS_REDACTED]" in joined
     assert "[API_KEY]" in joined
     assert "[EMAIL]" in joined
+
+    # Per-shipment vault literals (names & street addresses) are scrubbed via mask_text(..., pii_vault=vault).
+    masked_msg = mask_text("Rohan Deshmukh at 221B Baker Street (9811223344)", pii_vault=vault)
+    assert "Rohan Deshmukh" not in masked_msg
+    assert "221B Baker Street" not in masked_msg
+    assert "[NAME]" in masked_msg
+    assert "[ADDRESS_REDACTED]" in masked_msg
+    assert "[PHONE]" in masked_msg
 
 
 def test_turn1_new_address_redacted_in_masked_messages_and_timeline(tmp_path: Path) -> None:

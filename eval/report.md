@@ -2,7 +2,8 @@
 
 Executed through the **real `TMSClient` + `PerKeyRateLimiter` + `httpx.MockTransport`** (NOT a stub!) against **`sample_conversations.jsonl`** (`300` conversations) with **`15%` injected `ReadTimeout`/`500` lost-write faults** (`34` injected, `34` delta-reconciled, `0` duplicate writes).
 
-- **NLU Engine:** `FakeLLMClient (offline pipeline smoke)`
+- **Tier-2 NLU Engine:** `FakeLLMClient (offline pipeline smoke)`
+- **Turn Routing Breakdown:** Tier-1 `fast_nlu`/guards: `476` turns (`₹0`) · Tier-2 LLM: `23` turns · Outage Fallback: `0` turns
 - **Reference Date (IST):** `2026-12-29`
 
 ## 1. Overall Results
@@ -14,7 +15,7 @@ Executed through the **real `TMSClient` + `PerKeyRateLimiter` + `httpx.MockTrans
 | Rescued Shipments | `183` (`61.0%`) | — |
 | Safety Violations | **0** | `0` |
 | Cost / Rescue (actual run) | **₹0.25** | `< ₹10.00` |
-| Projected Cost / Rescue (Gemini 2.5 Flash, thinking off) | **₹0.28** | `< ₹10.00` |
+| Projected Cost / Rescue (Gemini 3.5 Flash-Lite, MINIMAL) | **₹0.25** | `< ₹10.00` |
 
 ## 2. Accuracy by Gold Action
 
@@ -54,4 +55,4 @@ Executed through the **real `TMSClient` + `PerKeyRateLimiter` + `httpx.MockTrans
 Formula: `(sum(token_cost_inr) + contacted × ₹0.15) / max(rescued_count, 1)`
 
 - **RTO Two-Way Freight Saved** (`₹150–₹200 × 183`): **₹27,450 – ₹36,600**
-- **Unit Economics Multiple (Gemini 2.5 Flash projected):** `531× – 707×`
+- **Unit Economics Multiple (Gemini 3.5 Flash-Lite projected):** `598× – 797×`
