@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { GeminiKeyForm } from "../components/ApiKeyModal";
 import {
   fetchChatSession,
   fetchOpsConversations,
@@ -43,7 +44,9 @@ interface WhatsAppChatProps {
   initialAwb?: string | null;
   sseTick: number;
   needsGeminiKey?: boolean;
-  hasSessionKey?: boolean;
+  currentApiKey?: string;
+  onSaveApiKey?: (key: string) => void;
+  onClearApiKey?: () => void;
   onOpenApiKey?: () => void;
   onInspectInOps: (awb: string) => void;
 }
@@ -130,10 +133,14 @@ export function WhatsAppChat({
   initialAwb,
   sseTick,
   needsGeminiKey = false,
-  hasSessionKey = false,
+  currentApiKey = "",
+  onSaveApiKey,
+  onClearApiKey,
   onOpenApiKey,
   onInspectInOps,
 }: WhatsAppChatProps) {
+  const hasSessionKey = Boolean(currentApiKey);
+  const [skipKeyPrompt, setSkipKeyPrompt] = useState(false);
   const [availableList, setAvailableList] = useState<ConversationSummary[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -271,6 +278,7 @@ export function WhatsAppChat({
 
   useEffect(() => {
     setKeyRejected(false);
+    if (hasSessionKey) setSkipKeyPrompt(false);
   }, [hasSessionKey]);
 
   const handleSend = async (textToSend: string) => {
@@ -291,6 +299,7 @@ export function WhatsAppChat({
           updated.model_used === "best_effort_fallback")
       ) {
         setKeyRejected(true);
+        setSkipKeyPrompt(false);
       } else if (updated.model_used?.startsWith("gemini")) {
         setKeyRejected(false);
       }
@@ -597,41 +606,6 @@ export function WhatsAppChat({
             </header>
 
             <AnimatePresence>
-              {needsGeminiKey && (!hasSessionKey || keyRejected) && onOpenApiKey && (
-                <motion.div
-                  key="byok-strip"
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                  className="overflow-hidden border-b border-marigold-border/80 bg-marigold-soft/90"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-[12.5px] text-canopy">
-                    <span className="inline-flex min-w-0 items-center gap-2">
-                      <KeyRound
-                        aria-hidden="true"
-                        className="h-3.5 w-3.5 shrink-0 text-marigold-dark"
-                        strokeWidth={1.75}
-                      />
-                      <span>
-                        {keyRejected
-                          ? "Gemini key rejected or unreachable — using Tier-1 fallback."
-                          : "Tier-1 mode active. Add a Gemini key for hard multi-turn replies."}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onOpenApiKey}
-                      className="press-tactile shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-[12px] font-semibold text-marigold-dark hover:bg-marigold-bright/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
-                    >
-                      {keyRejected ? "Update key" : "Add key"}
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <AnimatePresence>
               {outcomeBanner && (
                 <motion.div
                   initial={{ height: 0, opacity: 0 }}
@@ -669,39 +643,157 @@ export function WhatsAppChat({
             </AnimatePresence>
 
             <ScrollArea className="wa-wallpaper min-h-[340px] flex-1">
-              <div className="px-5 py-5">
+              <div className={!session ? "flex min-h-[min(560px,calc(100vh-260px))] items-center justify-center p-6" : "px-5 py-5"}>
                 {!session ? (
-                  <div className="flex min-h-[340px] flex-col items-center justify-center text-center">
-                    <motion.div
-                      initial={{ opacity: 0, y: 10, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{
-                        type: "spring",
-                        stiffness: 340,
-                        damping: 28,
-                      }}
-                      className="max-w-sm rounded-2xl border border-canopy/10 bg-white/95 p-6 shadow-sm"
-                    >
-                      <h2 className="font-display text-[17px] font-bold text-canopy">
-                        Start a test conversation
-                      </h2>
-                      <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
-                        Select a shipment on the left or seed a demo order to
-                        message the agent live.
-                      </p>
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={handleQuickStartSandbox}
-                        disabled={seeding}
-                        className="btn-sheen mt-4 bg-marigold-bright font-semibold text-canopy-ink hover:bg-[#f7bd5c]"
+                  <AnimatePresence mode="wait">
+                    {needsGeminiKey &&
+                    (!hasSessionKey || keyRejected) &&
+                    !skipKeyPrompt &&
+                    onSaveApiKey ? (
+                      <motion.div
+                        key="chat-key-card"
+                        initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 34,
+                        }}
+                        className="liquid-glass-strong w-full max-w-[440px] rounded-[24px] p-7 text-center"
                       >
-                        {seeding ? "Seeding…" : "Seed demo order"}
-                      </Button>
-                    </motion.div>
-                  </div>
+                        <span
+                          aria-hidden="true"
+                          className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-canopy text-marigold-bright shadow-sm"
+                        >
+                          <KeyRound className="h-5 w-5" strokeWidth={1.75} />
+                        </span>
+                        <h2 className="font-display mt-4 text-[21px] font-bold leading-tight tracking-[-0.02em] text-canopy">
+                          {keyRejected
+                            ? "Update your Gemini key"
+                            : "Connect your Gemini key"}
+                        </h2>
+                        <p className="mx-auto mt-1.5 max-w-[34ch] text-[13.5px] leading-[1.5] text-ink-secondary">
+                          {keyRejected
+                            ? "That key was rejected or unreachable. Paste a new key or continue in Tier-1 mode."
+                            : "No server key is set. Paste one right here for live multi-turn replies—no .env edit needed."}
+                        </p>
+                        <div className="mt-5">
+                          <GeminiKeyForm
+                            currentKey={currentApiKey}
+                            inputId="chat-inline-gemini-key"
+                            secondaryLabel="Skip for now"
+                            onSave={(key) => {
+                              onSaveApiKey(key);
+                              setSkipKeyPrompt(false);
+                            }}
+                            onClear={
+                              onClearApiKey
+                                ? () => {
+                                    onClearApiKey();
+                                    setSkipKeyPrompt(false);
+                                  }
+                                : undefined
+                            }
+                            onSecondary={() => setSkipKeyPrompt(true)}
+                          />
+                        </div>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="chat-start-card"
+                        initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 34,
+                        }}
+                        className="liquid-glass-strong w-full max-w-sm rounded-[24px] p-7 text-center"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-canopy text-marigold-bright shadow-sm"
+                        >
+                          <MessageCircle
+                            className="h-5 w-5"
+                            strokeWidth={1.75}
+                          />
+                        </span>
+                        <h2 className="font-display mt-4 text-[19px] font-bold tracking-[-0.02em] text-canopy">
+                          Start a test conversation
+                        </h2>
+                        <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-secondary">
+                          Select a shipment on the left or seed a demo order to
+                          message the agent live.
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={handleQuickStartSandbox}
+                          disabled={seeding}
+                          className="btn-sheen mt-5 h-10 rounded-xl bg-marigold-bright px-5 text-[13.5px] font-semibold text-canopy-ink hover:bg-[#f7bd5c]"
+                        >
+                          {seeding ? "Seeding…" : "Seed demo order"}
+                        </Button>
+                        {needsGeminiKey && !hasSessionKey && (
+                          <div className="mt-4">
+                            <button
+                              type="button"
+                              onClick={() => setSkipKeyPrompt(false)}
+                              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary hover:text-canopy hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
+                            >
+                              <KeyRound
+                                className="h-3 w-3 text-marigold-dark"
+                                strokeWidth={1.75}
+                              />
+                              Tier-1 mode · Add Gemini key
+                            </button>
+                          </div>
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 ) : (
                   <div className="space-y-3">
+                    {needsGeminiKey &&
+                      (!hasSessionKey || keyRejected) &&
+                      onOpenApiKey && (
+                        <div className="flex justify-center pb-1">
+                          <button
+                            type="button"
+                            onClick={onOpenApiKey}
+                            className={`press-tactile inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12px] font-medium shadow-sm backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold ${
+                              keyRejected
+                                ? "border-crimson-border bg-white/95 text-crimson hover:bg-crimson-soft"
+                                : "border-marigold-border/90 bg-white/95 text-canopy hover:bg-marigold-soft"
+                            }`}
+                          >
+                            <KeyRound
+                              aria-hidden="true"
+                              className={`h-3.5 w-3.5 ${
+                                keyRejected
+                                  ? "text-crimson"
+                                  : "text-marigold-dark"
+                              }`}
+                              strokeWidth={1.75}
+                            />
+                            <span>
+                              {keyRejected
+                                ? "Gemini key rejected"
+                                : "Tier-1 mode"}
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="h-3 w-px bg-canopy/15"
+                            />
+                            <span className="font-semibold text-marigold-dark">
+                              {keyRejected ? "Update key" : "Add key"}
+                            </span>
+                          </button>
+                        </div>
+                      )}
                     <div className="flex justify-center pb-2">
                       <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-ink-secondary shadow-xs">
                         {formatReasonCode(session.shipment.reason_code)}

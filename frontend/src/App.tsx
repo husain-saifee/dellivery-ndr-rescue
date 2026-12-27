@@ -212,7 +212,9 @@ export function App() {
             initialAwb={routeAwb}
             sseTick={sseTick}
             needsGeminiKey={needsGeminiKey}
-            hasSessionKey={Boolean(sessionGeminiKey)}
+            currentApiKey={sessionGeminiKey}
+            onSaveApiKey={handleSaveSessionKey}
+            onClearApiKey={handleClearSessionKey}
             onOpenApiKey={() => setApiKeyOpen(true)}
             onInspectInOps={(awb) => navigate("/", awb)}
           />

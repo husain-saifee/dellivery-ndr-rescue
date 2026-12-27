@@ -2,52 +2,49 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Eye, EyeOff, KeyRound, Lock, X } from "lucide-react";
 
-interface ApiKeyModalProps {
-  open: boolean;
+interface GeminiKeyFormProps {
   currentKey: string;
   onSave: (key: string) => void;
-  onClear: () => void;
-  onClose: () => void;
+  onClear?: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
+  autoFocus?: boolean;
+  inputId?: string;
 }
 
-export function ApiKeyModal({
-  open,
+export function GeminiKeyForm({
   currentKey,
   onSave,
   onClear,
-  onClose,
-}: ApiKeyModalProps) {
+  secondaryLabel = "Use Tier-1 mode",
+  onSecondary,
+  autoFocus = false,
+  inputId = "gemini-session-key",
+}: GeminiKeyFormProps) {
   const [draft, setDraft] = useState(currentKey);
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
     setDraft(currentKey);
     setShowKey(false);
     setError(null);
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
-    return () => window.clearTimeout(timer);
-  }, [open, currentKey]);
+  }, [currentKey]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    if (!autoFocus) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
+    return () => window.clearTimeout(timer);
+  }, [autoFocus]);
 
   const trimmed = draft.trim();
   const unusualPrefix =
     trimmed.length >= 12 &&
     !trimmed.startsWith("AIza") &&
     !trimmed.startsWith("AQ.");
+  const errorId = `${inputId}-error`;
+  const privacyId = `${inputId}-privacy`;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,13 +61,152 @@ export function ApiKeyModal({
       return;
     }
     onSave(trimmed);
-    onClose();
   };
 
-  const handleClear = () => {
-    onClear();
-    onClose();
-  };
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4 text-left">
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor={inputId}
+            className="text-[12.5px] font-semibold text-canopy"
+          >
+            Gemini API key
+          </label>
+          <a
+            href="https://aistudio.google.com/apikey"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-0.5 text-[12px] font-medium text-rescue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
+          >
+            Get a key
+            <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
+          </a>
+        </div>
+
+        <div className="relative mt-1.5">
+          <input
+            ref={inputRef}
+            id={inputId}
+            type={showKey ? "text" : "password"}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (error) setError(null);
+            }}
+            placeholder="Paste your AIza… or AQ.… key"
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? errorId : privacyId}
+            className="h-11 w-full rounded-xl border border-canopy/18 bg-white/95 pl-3.5 pr-11 font-mono text-[13px] text-canopy placeholder:font-sans placeholder:text-muted-foreground/80 focus:border-canopy focus:bg-white focus:outline-none focus:ring-2 focus:ring-marigold/45 focus-visible:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setShowKey((s) => !s)}
+            aria-label={showKey ? "Hide API key" : "Show API key"}
+            className="press-tactile absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-canopy/8 hover:text-canopy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
+          >
+            {showKey ? (
+              <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <Eye className="h-4 w-4" strokeWidth={1.75} />
+            )}
+          </button>
+        </div>
+
+        {error ? (
+          <p
+            id={errorId}
+            role="alert"
+            className="mt-1.5 text-[12px] font-medium text-crimson"
+          >
+            {error}
+          </p>
+        ) : unusualPrefix ? (
+          <p className="mt-1.5 text-[12px] text-amberwarn">
+            Google AI keys usually start with AIza or AQ. You can still save if
+            yours uses a newer format.
+          </p>
+        ) : null}
+      </div>
+
+      <div
+        id={privacyId}
+        className="flex items-start gap-2.5 rounded-xl bg-canopy/[0.045] px-3 py-2.5 text-[12px] leading-[1.45] text-ink-secondary"
+      >
+        <Lock
+          aria-hidden="true"
+          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-canopy/75"
+          strokeWidth={1.75}
+        />
+        <span>
+          Stored only in this browser tab. Sent per request over{" "}
+          <span className="whitespace-nowrap font-mono text-[11px]">
+            X-Gemini-Api-Key
+          </span>{" "}
+          and never saved to the server or database.
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 pt-1">
+        {currentKey && onClear ? (
+          <button
+            type="button"
+            onClick={onClear}
+            className="press-tactile whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-crimson hover:bg-crimson-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
+          >
+            Clear key
+          </button>
+        ) : onSecondary ? (
+          <button
+            type="button"
+            onClick={onSecondary}
+            className="press-tactile whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-ink-secondary hover:bg-canopy/8 hover:text-canopy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
+          >
+            {secondaryLabel}
+          </button>
+        ) : (
+          <span />
+        )}
+
+        <button
+          type="submit"
+          className="btn-sheen inline-flex h-10 items-center whitespace-nowrap rounded-xl bg-marigold-bright px-4 text-[13.5px] font-semibold text-canopy-ink shadow-xs hover:bg-[#f7bd5c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-canopy"
+        >
+          {currentKey ? "Update key" : "Use key"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+interface ApiKeyModalProps {
+  open: boolean;
+  currentKey: string;
+  onSave: (key: string) => void;
+  onClear: () => void;
+  onClose: () => void;
+}
+
+export function ApiKeyModal({
+  open,
+  currentKey,
+  onSave,
+  onClear,
+  onClose,
+}: ApiKeyModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   return (
     <AnimatePresence>
@@ -96,7 +232,7 @@ export function ApiKeyModal({
             onClick={(e) => e.stopPropagation()}
             className="liquid-glass-strong relative w-full max-w-[440px] overflow-hidden rounded-[22px] p-6 text-canopy"
           >
-            <div className="flex items-start justify-between gap-4">
+            <div className="mb-5 flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 <span
                   aria-hidden="true"
@@ -128,120 +264,20 @@ export function ApiKeyModal({
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="gemini-session-key"
-                    className="text-[12.5px] font-semibold text-canopy"
-                  >
-                    Gemini API key
-                  </label>
-                  <a
-                    href="https://aistudio.google.com/apikey"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 text-[12px] font-medium text-rescue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
-                  >
-                    Get a key
-                    <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
-                  </a>
-                </div>
-
-                <div className="relative mt-1.5">
-                  <input
-                    ref={inputRef}
-                    id="gemini-session-key"
-                    type={showKey ? "text" : "password"}
-                    value={draft}
-                    onChange={(e) => {
-                      setDraft(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    placeholder="Paste your AIza… or AQ.… key"
-                    autoComplete="off"
-                    spellCheck={false}
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={
-                      error ? "apikey-error" : "apikey-privacy-note"
-                    }
-                    className="h-11 w-full rounded-xl border border-canopy/18 bg-white/90 pl-3.5 pr-11 font-mono text-[13px] text-canopy placeholder:font-sans placeholder:text-muted-foreground/80 focus:border-canopy focus:bg-white focus:outline-none focus:ring-2 focus:ring-marigold/45 focus-visible:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowKey((s) => !s)}
-                    aria-label={showKey ? "Hide API key" : "Show API key"}
-                    className="press-tactile absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-canopy/8 hover:text-canopy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
-                  >
-                    {showKey ? (
-                      <EyeOff className="h-4 w-4" strokeWidth={1.75} />
-                    ) : (
-                      <Eye className="h-4 w-4" strokeWidth={1.75} />
-                    )}
-                  </button>
-                </div>
-
-                {error ? (
-                  <p
-                    id="apikey-error"
-                    role="alert"
-                    className="mt-1.5 text-[12px] font-medium text-crimson"
-                  >
-                    {error}
-                  </p>
-                ) : unusualPrefix ? (
-                  <p className="mt-1.5 text-[12px] text-amberwarn">
-                    Google AI keys usually start with AIza or AQ. You can still
-                    save if yours uses a newer format.
-                  </p>
-                ) : null}
-              </div>
-
-              <div
-                id="apikey-privacy-note"
-                className="flex items-start gap-2.5 rounded-xl bg-canopy/[0.045] px-3 py-2.5 text-[12px] leading-[1.45] text-ink-secondary"
-              >
-                <Lock
-                  aria-hidden="true"
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-canopy/75"
-                  strokeWidth={1.75}
-                />
-                <span>
-                  Stored only in this browser tab. Sent per request over{" "}
-                  <span className="whitespace-nowrap font-mono text-[11px]">
-                    X-Gemini-Api-Key
-                  </span>{" "}
-                  and never saved to the server or database.
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-1">
-                {currentKey ? (
-                  <button
-                    type="button"
-                    onClick={handleClear}
-                    className="press-tactile whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-crimson hover:bg-crimson-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
-                  >
-                    Clear key
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="press-tactile whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium text-ink-secondary hover:bg-canopy/8 hover:text-canopy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
-                  >
-                    Use Tier-1 mode
-                  </button>
-                )}
-
-                <button
-                  type="submit"
-                  className="btn-sheen inline-flex h-10 items-center whitespace-nowrap rounded-xl bg-marigold-bright px-4 text-[13.5px] font-semibold text-canopy-ink shadow-xs hover:bg-[#f7bd5c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-canopy"
-                >
-                  {currentKey ? "Update key" : "Use key"}
-                </button>
-              </div>
-            </form>
+            <GeminiKeyForm
+              currentKey={currentKey}
+              autoFocus
+              inputId="modal-gemini-session-key"
+              onSave={(key) => {
+                onSave(key);
+                onClose();
+              }}
+              onClear={() => {
+                onClear();
+                onClose();
+              }}
+              onSecondary={onClose}
+            />
           </motion.div>
         </motion.div>
       )}
