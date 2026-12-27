@@ -82,10 +82,11 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 
 On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
-- **Ops Inbox:** `http://127.0.0.1:8000/`
-- **WhatsApp Simulator:** `http://127.0.0.1:8000/chat`
+- **Live deployment:** `https://dellivery-ndr-rescue-ppy3.onrender.com` (Render Free Docker + Neon Postgres in Singapore)
+- **Ops Inbox:** `http://127.0.0.1:8000/` (local) · `/` (live)
+- **WhatsApp Simulator:** `http://127.0.0.1:8000/chat` (local) · `/chat` (live)
 - **Health check:** `http://127.0.0.1:8000/api/health`
-- **Demo data:** set `SEED_DEMO_ON_EMPTY=true` in `.env` or run `python -m scripts.seed_demo`.
+- **Test logins / demo data:** **No login required.** Seven synthetic orders (`DEMO1001–DEMO1007`) auto-seed when `SEED_DEMO_ON_EMPTY=true` (or via `python -m scripts.seed_demo`). Use **Seed demo** in the top bar (or `POST /v1/sandbox/tenants` on the TMS) to test live sandbox shipments.
 
 > [!IMPORTANT]
 > Always run `--workers 1` so in-process 28 RPM rate limiting, per-AWB/conversation locks, and SSE fan-out stay coherent.
@@ -107,7 +108,7 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
 | Check | Command | Verified Result |
 | --- | --- | --- |
-| Full test suite | `python -m pytest -q` | `61 passed, 1 warning` |
+| Full test suite | `python -m pytest -q` | `62 passed, 1 warning` |
 | 300-sample eval (offline) | `python -m eval.run_eval --provider mock` | `300/300 (100.00%)`, `34/34` faults reconciled, `0` safety violations, `₹0.25` projected cost/rescue |
 | 60-case adversarial eval | `python -m eval.adversarial_eval --provider offline` | `60/60 (100.0%)`, `4/4` faults reconciled, `0` safety violations |
 | Frontend build | `npm --prefix frontend run build` | Exit `0`, zero warnings (`index.js` `100.17 kB` gzip) |
@@ -197,8 +198,26 @@ python scripts/smoke_live_tms.py
 - **Frontend:** React 18, TypeScript, Vite 6, Tailwind CSS v4, shadcn/ui, Radix UI, Lucide icons, `motion`
 - **Docs & Testing:** pytest, Matplotlib, Playwright, FFmpeg
 
+## Feature Status
+
+| Capability | Status | Notes |
+| --- | --- | --- |
+| 2-Tier NLU (`fast_nlu` + Gemini 3.5 Flash-Lite / `3.1-flash-lite`) | Live | Verified live on Render + CloudFront TMS (Cases A–D) |
+| Delta-reconciled `TMSClient` (`28 RPM`, `10s`/`20s` deadlines, `A→B→A` `seq`) | Live | Lost-write & unreachable-GET chaos verified in pytest + eval |
+| Ops Inbox, SSE stream, Human Takeover, Brand Rules, `⌘K` Palette | Live | Pre-seeded `DEMO1001–DEMO1007` persisted in Neon Postgres |
+| WhatsApp Simulator (`/chat`) + optional BYOK key card (`sessionStorage`) | Live | Card stays hidden when server `GEMINI_API_KEY` is configured |
+| Interactive TTS + DTMF (`1`/`2`/`3`) Voice Fallback | Live | Simulator UI + `POST /api/voice/{call_id}/dtmf` |
+| TMS Webhook ingress (`POST /api/webhooks/tms`) | Live | Deduplicates by `ndr_id`; optional `X-Webhook-Secret` |
+| Quiet-hours background reminder worker | Disabled in cloud | Off by default (`ENABLE_BACKGROUND_WORKERS=false`) to preserve Neon free CU-hrs; trigger via Ops UI or `/api/eval/.../tick` |
+| Full 300-sample live `--provider gemini` eval | Planned | Offline 300/300 & 60/60 verified; live bake-off & Cases A–D verified |
+
+## AI Usage Log
+
+- **Runtime models:** Primary `gemini-3.5-flash-lite` (`thinking_level="MINIMAL"`), fallback `gemini-3.1-flash-lite` (`thinking_level="MINIMAL"`). Chosen via a live bake-off against our hard adversarial subset (rejected `3.5-flash` due to 503s, `3.6-flash` due to 429s, and deprecated `2.5-flash` alias). Tier-1 `fast_nlu` resolves clean single-intent turns with zero LLM calls.
+- **Engineering workflow:** AI coding assistants (Antigravity / Gemini) were used to accelerate repo consolidation, invariant test writing, frontend Liquid Glass UI polish, documentation, and Playwright visual verification. All architectural rules, live bake-offs, pytest runs, evals, and live Render + CloudFront TMS round-trips were verified directly against executed tool output.
+
 ## Contributing & License
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md), and deeper engineering notes in [`docs/discovery.md`](docs/discovery.md) and [`docs/walkthrough.md`](docs/walkthrough.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md), and deeper engineering notes in [`docs/discovery.md`](docs/discovery.md) and [`docs/walkthrough.md`](docs/walkthrough.md).
 
 Released under the [MIT License](LICENSE).
