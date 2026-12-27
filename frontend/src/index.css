@@ -1,0 +1,131 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-heading: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* Dellivery NDR Ops & WhatsApp Domain Tokens */
+  --color-canvas: #f7f5f0;
+  --color-surface: #ffffff;
+  --color-ink: #161b22;
+  --color-hairline: #e4dfd6;
+  --color-ops: #1f4e5f;
+  --color-ops-dark: #163a47;
+  --color-ops-soft: #eaf2f4;
+  --color-rescue: #1b6b4a;
+  --color-rescue-soft: #e9f6ef;
+  --color-amberwarn: #b85d19;
+  --color-amberwarn-soft: #fdf1e6;
+  --color-crimson: #b42318;
+  --color-crimson-soft: #fdecec;
+  --color-wa-header: #005c4b;
+  --color-wa-headerDark: #075e54;
+  --color-wa-bg: #efeae2;
+  --color-wa-out: #d9fdd3;
+  --color-wa-teal: #008069;
+  --color-wa-canvas: #111b21;
+  --color-wa-panel: #202c33;
+}
+
+:root {
+  --background: #f7f5f0;
+  --foreground: #161b22;
+  --card: #ffffff;
+  --card-foreground: #161b22;
+  --popover: #ffffff;
+  --popover-foreground: #161b22;
+  --primary: #1f4e5f;
+  --primary-foreground: #ffffff;
+  --secondary: #efebe3;
+  --secondary-foreground: #161b22;
+  --muted: #efebe3;
+  --muted-foreground: #505a66;
+  --accent: #eaf2f4;
+  --accent-foreground: #163a47;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: #e4dfd6;
+  --input: #dcd6cb;
+  --ring: #1f4e5f;
+  --radius: 0.5rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background-color: rgba(31, 78, 95, 0.16);
+    color: #163a47;
+  }
+}
+
+/* Warm WhatsApp chat paper surface */
+.wa-wallpaper {
+  background-color: #efeae2;
+}
+
+/* Subtle custom scrollbars for dense ops panes */
+.ops-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.ops-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ops-scroll::-webkit-scrollbar-thumb {
+  background: #d5cfc4;
+  border-radius: 9999px;
+}
+.ops-scroll::-webkit-scrollbar-thumb:hover {
+  background: #b7afa1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-pulse {
+    animation: none;
+  }
+}
