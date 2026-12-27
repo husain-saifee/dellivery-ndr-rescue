@@ -5,12 +5,26 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.ipynb_checkpoints/
 
-# Local Databases & Env
+# Local Databases & Secrets
 *.db
 *.db-wal
 *.db-shm
 .env
+.env.*
+!.env.example
+_tenant.json
+
+# Scratch / Capture Artifacts
+pack_repo.py
+repo_snapshot.txt
+live_proof.txt
+soft_implementation_plan.md
+spine.txt
+.shots/
+assets/_*
+*.webm
 
 # Frontend
 node_modules/

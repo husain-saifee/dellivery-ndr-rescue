@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest an improvement grounded in real NDR operations
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What operational issue or workflow gap does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Smallest complete change that solves the problem.
+    validations:
+      required: true

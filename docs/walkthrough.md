@@ -1,57 +1,54 @@
 # Dellivery NDR Rescue — Walkthrough & Engineering Log
 
 ## 3-Line Submission Summary
-1. Built **Dellivery NDR Rescue**, a Hybrid Neuro-Symbolic NDR recovery platform combining **Gemini 2.5 Flash (`thinking_budget=0`, strict Pydantic `response_schema`)** with deterministic safety/policy firewalls across English, Hinglish, Hindi Devanagari, and Tamil.
-2. Hardened multi-tenant `(tms_api_key_hash, awb)` TMS integration with **28 RPM adaptive limiting**, permanent DB+memory pincode caching, **Zero-TX-across-I/O**, delta **Reconcile-Before-Retry**, and retryable reconcile `GET` (never blind-retries `POST`).
-3. Shipped a live **Ops Console** (urgency/Attempt-2 triage, auto-takeover on human reply, G2 brand configs, interactive **TTS + DTMF voice bonus**) paired with a WhatsApp chat simulator and a real-`TMSClient` 300-sample eval harness.
+1. Consolidated **Dellivery NDR Rescue** into a lean **2-Tier Neuro-Symbolic** platform: Tier-1 deterministic `fast_nlu` (₹0, single-intent) + Tier-2 **Gemini 3.5 Flash-Lite (`thinking_level="MINIMAL"` → `gemini-3.1-flash-lite` fallback)** feeding a pure, zero-I/O `app/agent/policy.py` firewall across EN, Hinglish, Hindi Devanagari, and Tamil.
+2. Hardened multi-tenant `(tms_api_key_hash, awb)` TMS execution with **28 RPM limiting**, permanent DB+LRU pincode cache, **Zero-TX-Across-I/O**, **`10s` GET / `20s` write wall-clock deadlines**, **`A→B→A` `seq` idempotency**, and delta Reconcile-Before-Retry (0 blind `POST` retries).
+3. Shipped a live **Ops Console** (`COD at risk`, `COD rescued`, `duplicates prevented`, `by_reason`, urgency sort, auto-takeover, brand playbooks, DTMF voice), lean `POST /api/webhooks/tms` ingress, and dual eval harnesses (`eval/run_eval.py` 300-sample + `eval/adversarial_eval.py` 60-case chaos).
 
 ---
 
-## Real Bugs Found & Fixed (Live Walkthrough Reference)
+## Real Bugs Caught & Fixed During This Consolidation
 
-1. **`RTO_CONFIRMED` silently overwritten by TMS (`smoke_live_tms.py`):**
-   Live probing proved `POST /reattempt` after `POST /rto` returns `200` and flips the shipment back to `REATTEMPT_SCHEDULED`. *Fix:* App FSM enforces terminal locks inside `orchestrator.py` so resolved/RTO shipments never issue overwriting writes.
-2. **DB Connection Pool Exhaustion Under 429s:**
-   The initial `orchestrator.py` opened an implicit SQLAlchemy transaction (`conversation.shipment`) and held it across LLM calls, pincode checks, and 429 sleeps—starving Postgres `QueuePool(5+10)` at 15+ concurrent requests. *Fix:* Snapshot state into plain variables and `db.commit()` before every network `await` (Zero-TX-Across-I/O), re-checking `human_takeover` in a short `<5ms` transaction pre-commit.
-3. **Blind Retry Risk When Reconcile `GET` Fails:**
-   If a lost-response `POST` was followed by an unreachable reconcile `GET`, naive retry logic could double-book a courier run. *Fix:* Retry reconcile `GET` up to 4 times; if still unreachable, persist `AMBIGUOUS_UNRESOLVED` and escalate to Ops (`TMSAmbiguousError`) with **0 blind `POST` retries**.
-4. **Multi-Tenant Same-AWB Collision:**
-   Keying `shipments` on `awb` alone let sequential/concurrent eval tenants collide or skip writes. *Fix:* Composite PK `(tms_api_key_hash, awb)`, tenant hash inside every `Idempotency-Key` and per-AWB lock, plus delta-based `is_state_applied(..., baseline_snapshot=...)`.
-5. **Subtle Turn N+1 PII Leaks (`91`-prefix phones, UPI IDs, raw new addresses):**
-   `919876543210` and `arjun@okicici` bypassed the original phone/email regexes, and `SlotState` could re-expose a customer's new street address on Turn N+1. *Fix:* Scrubbed `91`-phones, UPI IDs, PAN, Aadhaar, cards, API keys; enforced word-boundary `\b` + `len>=4` on vault literals (`Dev`/`Ram`/`Sai` won't corrupt `device`/`program`); replaced newly captured addresses with `[NEW_ADDRESS_CAPTURED]` and passed only boolean presence flags to Gemini.
-6. **Live TMS IST Validation & Dual-Write Requirement:**
-   Live probing at `2026-12-26T21:53Z` (`2026-12-27T03:23 IST` Sunday) confirmed TMS validates dates strictly in **IST** (rejecting `2026-12-26` as `BAD_DATE` and `2026-12-27` as `SUNDAY`), returns `409 OPTED_OUT` after `/opt-out`, and does **not** auto-schedule a re-attempt after `/address`. *Fix:* Pre-computed IST calendar table injected per-request; sequential `/address` → `/reattempt` writes on one-shot requests; immediate `CLOSED_OPT_OUT` on `409 OPTED_OUT` and pre-existing `shipment.opted_out`.
-7. **Eval Harness Was Bypassing Real `TMSClient`:**
-   The initial `eval/run_eval.py` reimplemented a fake `InMemoryEvalTMS.execute_write` instead of calling production `TMSClient`. *Fix:* Wired `MockTMSServer` via `httpx.MockTransport` directly into the **real `TMSClient`** with real `ReadTimeout`/`500` lost-write injection.
-8. **Ops Cost Formula & Auto-Takeover Mismatch:**
-   Ops Console billed ₹0.15 per *agent message* (3–4× higher than Meta's 24h utility session window and `eval/report.md`), and replying as human ops didn't auto-pause AI. *Fix:* Aligned to `contacted × ₹0.15 + token_cost`, added `?source=` filter, and auto-enabled `human_takeover=True` on human reply.
-9. **Hardcoded `Dockerfile` Port (`8000`):**
-   Cloud hosts inject `$PORT`. *Fix:* Dynamic `${PORT:-8000}` in `CMD` and `HEALTHCHECK`.
-
----
-
-## AI Judgment (Where AI Helped, Checked & Was Excluded)
-
-- **Where AI helped:** Fast scaffolding, multilingual phrasing templates, and **System 2 NLU** (`gemini-2.5-flash` with `thinking_budget=0` + strict Pydantic `response_schema`) for messy unseen Hinglish/Tanglish/code-mixed inputs.
-- **Where we checked & overruled AI:** Live TMS probing caught 3 wrong assumptions (`RTO` overwrite, `409 OPTED_OUT` body, `address` not auto-scheduling); dropped dual-NLU regex fallback drift; deleted `circuit_breaker.py` (fail-fast hurts chaos grading); eliminated fake `InMemoryEvalTMS` stub.
-- **Where we refused to use AI (100% deterministic Python):** `STOP` opt-out, already-opted-out/takeover/terminal silence, PII/UPI/PAN/card scrubbing, Unicode script lock, emoji/1-word confirm fast-path, IST calendar & Sunday validation, pincode serviceability, no-promise firewall, brand policy enforcement, transactional copy, and TMS idempotency/reconciliation.
+1. **`uvicorn.access` 5-tuple crash (`TypeError: cannot unpack non-iterable NoneType object`):**
+   `PIIRedactingFilter.filter()` pre-formatted `record.getMessage()` and set `record.args = None`, crashing Uvicorn's `AccessFormatter` on every HTTP request. *Fix:* When `record.name == "uvicorn.access"` and `record.args` is a tuple of length `>= 5`, scrub only `str` elements and preserve the tuple.
+2. **O(N) global log filter regex bomb:**
+   `_VAULT_LITERALS` recompiled and looped over every registered customer name/phone/address on *every single log line*. *Fix:* Deleted `_VAULT_LITERALS` from the global filter; kept per-shipment `pii_vault` scrubbing inside `mask_text(text, pii_vault=...)` and reduced `PIIRedactingFilter` to 7 pre-compiled static regexes + **1 cached alternation regex** for `_SENSITIVE_SECRETS` (rebuilt only on new API key registration).
+3. **Pure-LLM 429 / outage risk → 2-Tier architecture:**
+   Routing trivial `"tomorrow morning"` or `"STOP"` turns through Gemini wasted latency, tokens, and escalated on 429/missing key. *Fix:* Added strict Tier-1 `fast_nlu.try_fast_classify()` (₹0, defers all compound/frustrated/sarcastic/retracted-RTO/bait turns to Tier-2 Gemini 3.5 Flash-Lite) plus `best_effort_fallback()` triggered strictly on `LLMUnavailableError`.
+4. **Devanagari / Tamil Unicode digit PII bypass & house-number date false-positives:**
+   Numerals like `९८७६५४३२१०` or `௯௮௭௬௫௪௩௨௧௦` slipped past ASCII phone/pincode regexes, and `Flat 12/3` could match `DD/MM` dates. *Fix:* Added `to_ascii_digits()` at the entry of `mask_text()`, `mask_ops_display_text()`, and `dates.normalize_text()`; added house-number prefix guard in `_parse_explicit_date()`.
+5. **Unbounded TMS hangs & `A→B→A` key collision:**
+   Retried `GET`/`POST` and `429 Retry-After` sleeps had no wall-clock cap, and reopening `RESOLVED_RESCHEDULED` (`A → B → A`) collided on `seq=1`. *Fix:* Enforced `10s` GET / `20s` write wall-clock deadlines across `rate_limiter.acquire`, `httpx` timeout, and backoff/429 waits (still raising `TMSAmbiguousError` with 0 blind `POST` retries); bumped `seq` only when a newer write superseded `existing` AND live TMS differs from target.
+6. **Prior live-TMS findings retained:**
+   `RTO_CONFIRMED` is overwritten server-side if `/reattempt` is called (locked permanently in app FSM); `/address` doesn't auto-schedule re-attempt (chained sequentially); `opt-out` returns `409 OPTED_OUT`; Zero-TX-Across-I/O prevents pool starvation; composite `(tms_api_key_hash, awb)` isolates multi-tenant eval runs; `address_line1` is replaced by `[NEW_ADDRESS_CAPTURED]` on Turn N+1; `already_paid` escalates to Ops without ever calling `/payment-mode`.
+7. **Empirical Gemini model bake-off (why we locked `3.5-flash-lite` + `3.1-flash-lite`):**
+   Benchmarked GA candidates on the 15 Stage-2 turns bypassing System 1 `STOP` & Tier-1 `fast_nlu`: `gemini-2.5-flash-lite` returned **`404 NOT_FOUND`** (deprecated for new keys), `gemini-3.5-flash` returned **`503 UNAVAILABLE`**, `gemini-3.6-flash` timed out on `MINIMAL` and hit **`429 RESOURCE_EXHAUSTED`** on `LOW`, `gemini-3.8-flash` rejected `MINIMAL` with **`400 INVALID_ARGUMENT`** and timed out on `LOW`, and `gemini-2.5-flash` is deprecated Dec 1, 2026 (silently auto-routing to `gemini-3.5-flash-lite`). *Fix:* Locked **`gemini-3.5-flash-lite`** (`5/5` schema & accuracy, `p50=1223ms`, `0` errors) + **`gemini-3.1-flash-lite`** (`5/5` schema & accuracy, `p50=1100ms`, `0` errors), both with `thinking_level="MINIMAL"`, immediate failover on `429`/`404`/`400`, keeping `thinking_budget=0` only for explicit `2.5` overrides, and made pricing transparent/env-configurable (`LLM_INPUT_INR_PER_1M` / `LLM_OUTPUT_INR_PER_1M`).
+8. **30-case unseen live red-team audit caught 4 subtle production bugs (26/30 → 30/30, 0 safety issues):**
+   - *False-positive `STOP` on `"लिंक मत भेजो"` / `"link mat bhejo"` (`already_paid`):* Bare `मत भेजो` permanently opted out paying customers! *Fix:* Guarded `is_opt_out()` against payment-link/order/parcel targets when no explicit message-opt-out term appears.
+   - *Off-by-1 LLM `slot_date` on Tanglish `"naalai"`:* Live model returned `+2` instead of `+1`. *Fix:* `_resolve_date_deterministic_first()` prioritizes deterministic IST date parsing over LLM `slot_date` whenever recognized.
+   - *Hallucinated booking claim in `clarify` `draft_reply`:* Model wrote `"schedule kiya ja raha hai"` while `state=COLLECTING` (no TMS write!). *Fix:* Added `_FAKE_ACTION_CLAIM_RE` filter in `policy._safe_empathy()` + tightened system instruction Rule 9.
+   - *Missed `"dophr"` SMS typo & `"pehle hi gpay se de diye"` `already_paid`:* Added `dophr`/`dophar` slot aliases, broadened multilingual `already_paid` regex, and added a policy-level override turning `intent="prepaid"` → `already_paid` when `is_already_paid(raw_text)` is true.
 
 ---
 
-## Operational Walkthrough Answers
+## Ops-Head Role-Play: Handling a Wrong Reschedule (Ritu Malhotra)
 
-### A. Wrong Reschedule Role-Play (Explaining to Ritu, Ops Head)
-1. **Diagnose with evidence:** Inspect AWB `timeline_events` + `tms_actions` (`idempotency_key`, `attempts`, `http_status`, `latency_ms`, `reconciled_from_get`, masked customer turn timestamps) to distinguish date misparse vs customer mind-change vs lost-response retry.
-2. **Contain immediately:** Takeover in Ops Console (auto-pauses AI), message customer, update slot via idempotent write, and audit `tms_actions` over the past 24h for `AMBIGUOUS_UNRESOLVED` or multi-attempt rows.
-3. **Prevent permanently:** Server-side IST/Sunday check + `AWAITING_CONFIRMATION` gate + delta Reconcile-Before-Retry + add anonymized case to regression tests.
-
-### B. Week 1 Shadow → Canary Rollout Metrics
-- **North Star:** Pilot RTO rate (`31% → <24%`), **actual re-attempt delivery success % (`>70%`)**, net RTO freight saved (`₹150–₹200/order` vs `₹0.25–₹0.28/rescue`).
-- **Guardrails:** Duplicate write rate (`0%`), `AMBIGUOUS_UNRESOLVED` rate, safety violations (`0`), `STOP` opt-out rate, Attempt-2 rescue rate, quiet-hours deferral count, human escalation rate, P95 latency, median TTR (`<2h`).
+1. **Root cause with evidence (30s):** Open AWB in Ops Console → **Timeline + TMS writes**. Check masked customer turn, detected intent/language, `model_used` (Tier-1 vs Tier-2), `Idempotency-Key`, `attempts`, `http_status`, and `status` (`RECONCILED` vs `CONFIRMED`) to separate NLU misparse (e.g., negated date `"Aaj nahi, kal shaam"`) from lost-response network fault.
+2. **Blast radius audit:** Query `tms_actions` over the past 24h for `AMBIGUOUS_UNRESOLVED`, `attempts > 1`, or `CONVERSATION_REOPENED` rows; check same-brand / same-city cluster rates.
+3. **Immediate fix:** Click **Take over** (auto-pauses AI), apologize & confirm the right slot with the shopper, issue the corrected idempotent re-attempt write, and notify the hub before dispatch cutoff.
+4. **Systemic prevention:** Negation stripping before date/slot matching, mandatory `AWAITING_CONFIRMATION` gate, IST/Sunday server validation, `A→B→A` `seq` guard, `AMBIGUOUS_UNRESOLVED` hard stop (0 blind POSTs), and adding the anonymized thread to `tests/test_final_invariants.py` + `eval/adversarial_eval.py`.
 
 ---
 
-## Deployment Checklist (When Ready for Cloud)
-1. Set `DATABASE_URL` (Neon Postgres `postgresql+psycopg://...?sslmode=require`), `GEMINI_API_KEY`, `ENABLE_EVAL_HOOKS=true`, `ENABLE_BACKGROUND_WORKERS=true`, `RESPECT_QUIET_HOURS=true`, `SEED_DEMO_ON_EMPTY=true`.
-2. Deploy single container with `--workers 1` on an always-on host (no sleep, dynamic `$PORT` already handled in `Dockerfile`).
-3. Verify `GET /api/health` returns `llm_provider: "gemini-2.5-flash"`, run `python -m eval.run_eval --provider gemini`, and run live eval-hook roundtrip against the public URL.
+## Scoping Trade-Offs (15-Minute Walkthrough Reference)
+- **Single-process FastAPI + SQLAlchemy (SQLite WAL dev / Postgres prod)** over microservices/Redis: fits pilot volume with one container (`--workers 1`), dynamic `$PORT`, zero queue loss, and clean composite tenant keys.
+- **2-Tier Neuro-Symbolic** over pure rules or pure LLM: ₹0 deterministic path for unambiguous traffic + safety/dates/writes, Gemini 3.5 Flash-Lite (`3.1-flash-lite` fallback) strictly for messy language, zero PII exposure to LLM.
+- **`OPT_OUT_SCOPE=awb` default** vs `phone`: sandbox reuses `"9167021521"` across unrelated test AWBs; production flips to `phone`.
+- **Lean webhook + backup poller:** `POST /api/webhooks/tms` (optional `X-Webhook-Secret`, `ndr_id` dedup) cuts polling latency while preserving recovery from dropped webhooks.
+- **Unused weight removed:** Dropped `openai==2.15.0` from `requirements.txt`, dropped `ndr_events.jsonl` from `Dockerfile`, removed repo snapshot/scratch dumps, slimmed `orchestrator.py` from 1,260 lines to ~330 lines.
+
+---
+
+## Week 1 Rollout Metrics & Kill-Switch
+- **North Star:** Pilot RTO rate (`31% → <24%`), **actual re-attempt delivery success (`>70%`)**, net RTO freight saved (`₹150–₹200/order` vs `~₹0.15–₹0.28/rescue`).
+- **Operational & Safety Guardrails:** Wrong-reschedule rate (**kill-switch: `>1%` halts canary**), duplicate writes (`0`), `AMBIGUOUS_UNRESOLVED` count, opt-out leaks (`0` tolerance), `already_paid` Ops queue SLA, Tier-1 vs Tier-2 split, p95 latency, median TTR (`<2h`), Attempt-2 rescue rate.

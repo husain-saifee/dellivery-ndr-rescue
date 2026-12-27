@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a reproducible bug in the NDR agent, TMS client, API, or UI
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start server with...
+        2. Send message...
+        3. Observe...
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: Windows 11 / Python 3.13 / Node 22 / Chrome
