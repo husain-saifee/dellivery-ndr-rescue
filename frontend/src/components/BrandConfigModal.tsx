@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -42,16 +41,16 @@ const ALL_ACTIONS: { value: AllowedAction; label: string }[] = [
 ];
 
 const ALL_LANGUAGES: { value: LanguageCode; label: string }[] = [
-  { value: "en", label: "English (en)" },
-  { value: "hinglish", label: "Hinglish (hinglish)" },
-  { value: "hi", label: "Hindi Devanagari (hi)" },
-  { value: "ta", label: "Tamil Script (ta)" },
+  { value: "en", label: "English" },
+  { value: "hinglish", label: "Hinglish" },
+  { value: "hi", label: "Hindi (Devanagari)" },
+  { value: "ta", label: "Tamil" },
 ];
 
 const TONES: { value: BrandTone; label: string; hint: string }[] = [
-  { value: "friendly", label: "Friendly", hint: "Warm D2C tone" },
+  { value: "friendly", label: "Friendly", hint: "Warm D2C voice" },
   { value: "formal", label: "Formal", hint: "Polite & structured" },
-  { value: "concise", label: "Concise", hint: "Direct & brief" },
+  { value: "concise", label: "Concise", hint: "Short & direct" },
 ];
 
 export function BrandConfigModal({
@@ -67,8 +66,7 @@ export function BrandConfigModal({
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
+  const loadBrands = useCallback(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -80,10 +78,13 @@ export function BrandConfigModal({
         const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name));
         setBrands(sorted);
         if (sorted.length > 0) {
-          const current =
-            sorted.find((b) => b.brand_id === selectedId) ?? sorted[0];
-          setSelectedId(current.brand_id);
-          setDraft({ ...current });
+          setSelectedId((prev) => {
+            const current = sorted.find((b) => b.brand_id === prev) ?? sorted[0];
+            setDraft({ ...current });
+            return current.brand_id;
+          });
+        } else {
+          setDraft(null);
         }
       })
       .catch((err) => {
@@ -100,7 +101,12 @@ export function BrandConfigModal({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    return loadBrands();
+  }, [open, loadBrands]);
 
   const selectBrand = (b: BrandConfig) => {
     setSelectedId(b.brand_id);
@@ -151,7 +157,7 @@ export function BrandConfigModal({
         prev.map((b) => (b.brand_id === updated.brand_id ? updated : b))
       );
       setDraft(updated);
-      setSavedNotice(`Saved rules for ${updated.name}`);
+      setSavedNotice("Saved");
       onSaved?.(updated);
     } catch (err) {
       setError(
@@ -164,101 +170,113 @@ export function BrandConfigModal({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
-      <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="border-b border-border px-5 py-3.5 pr-12">
+      <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden rounded-xl border-border p-0 shadow-float sm:max-w-2xl">
+        <DialogHeader className="border-b border-border px-6 py-4 pr-12">
           <DialogTitle className="text-base font-semibold text-foreground">
-            Brand policy configuration
+            Brand rules
           </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
-            Enforced live by the NDR agent per brand across tone, actions,
-            scripts, and voice fallback.
+          <DialogDescription className="text-[13px] text-muted-foreground">
+            Control tone, allowed actions, languages, and voice fallback per
+            brand.
           </DialogDescription>
         </DialogHeader>
 
         {loading ? (
-          <div className="flex h-72 items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading brand policies…
+          <div className="grid min-h-[340px] flex-1 grid-cols-1 divide-y divide-border md:grid-cols-[200px_1fr] md:divide-x md:divide-y-0">
+            <div className="space-y-2 bg-background p-3">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="h-8 w-full skeleton-shimmer" />
+              ))}
+            </div>
+            <div className="space-y-6 p-6">
+              <div className="h-5 w-36 skeleton-shimmer" />
+              <div className="grid grid-cols-3 gap-2">
+                <div className="h-14 skeleton-shimmer" />
+                <div className="h-14 skeleton-shimmer" />
+                <div className="h-14 skeleton-shimmer" />
+              </div>
+              <div className="space-y-3">
+                <div className="h-5 w-48 skeleton-shimmer" />
+                <div className="h-5 w-44 skeleton-shimmer" />
+                <div className="h-5 w-40 skeleton-shimmer" />
+              </div>
+            </div>
           </div>
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border md:grid-cols-[230px_1fr] md:divide-x md:divide-y-0">
-            <ScrollArea className="max-h-56 bg-background/60 md:max-h-[60vh]">
-              <div className="p-2">
+          <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border md:grid-cols-[200px_1fr] md:divide-x md:divide-y-0">
+            <ScrollArea className="max-h-48 bg-background md:max-h-[58vh]">
+              <ul className="space-y-0.5 p-2">
                 {brands.length === 0 ? (
-                  <div className="p-3 text-xs text-muted-foreground">
-                    No brand configs found yet. Seed sandbox demo or sync TMS
-                    first.
-                  </div>
+                  <li className="p-3 text-xs text-muted-foreground">
+                    Seed the sandbox first to configure brands.
+                  </li>
                 ) : (
-                  <ul className="space-y-1">
-                    {brands.map((b) => {
-                      const active = b.brand_id === selectedId;
-                      return (
-                        <li key={b.brand_id}>
-                          <button
-                            type="button"
-                            onClick={() => selectBrand(b)}
-                            className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                              active
-                                ? "bg-ops font-medium text-white"
-                                : "text-foreground hover:bg-card"
-                            }`}
-                          >
-                            <span className="truncate">{b.name}</span>
-                            <span
-                              className={`ml-2 text-[10px] ${
-                                active
-                                  ? "text-white/85"
-                                  : "text-muted-foreground"
-                              }`}
-                            >
-                              {b.tone}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  brands.map((b) => {
+                    const active = b.brand_id === selectedId;
+                    return (
+                      <li key={b.brand_id}>
+                        <button
+                          type="button"
+                          onClick={() => selectBrand(b)}
+                          className={`press-tactile flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            active
+                              ? "bg-card font-semibold text-ops shadow-xs"
+                              : "text-ink-secondary hover:bg-card/70 hover:text-foreground"
+                          }`}
+                        >
+                          <span className="truncate">{b.name}</span>
+                        </button>
+                      </li>
+                    );
+                  })
                 )}
-              </div>
+              </ul>
             </ScrollArea>
 
-            <ScrollArea className="max-h-[60vh]">
-              <div className="p-5">
+            <ScrollArea className="max-h-[58vh]">
+              <div className="p-6">
+                {error && (
+                  <div
+                    role="alert"
+                    className="mb-4 flex items-center justify-between gap-2 rounded-lg bg-crimson-soft px-3 py-2 text-xs text-crimson"
+                  >
+                    <span>{error}</span>
+                    {!draft && (
+                      <button
+                        type="button"
+                        onClick={loadBrands}
+                        className="font-medium underline"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {draft ? (
-                  <div className="space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <div className="motion-enter space-y-6">
+                    <div className="flex items-center justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-semibold text-foreground">
+                        <h3 className="text-[15px] font-semibold text-foreground">
                           {draft.name}
                         </h3>
-                        <div className="font-mono text-[11px] text-muted-foreground">
-                          id: {draft.brand_id}
-                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Reschedule up to {draft.max_reschedule_days}{" "}
+                          {draft.max_reschedule_days === 1 ? "day" : "days"}{" "}
+                          ahead
+                        </p>
                       </div>
                       {savedNotice && (
-                        <Badge
-                          variant="outline"
-                          className="border-rescue/30 bg-rescue-soft text-rescue"
-                        >
-                          <Check className="h-3 w-3" />
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-rescue">
+                          <Check className="h-3.5 w-3.5" strokeWidth={2} />
                           {savedNotice}
-                        </Badge>
+                        </span>
                       )}
                     </div>
 
-                    {error && (
-                      <div
-                        role="alert"
-                        className="rounded-md border border-crimson/25 bg-crimson-soft px-3 py-2 text-xs text-crimson"
-                      >
-                        {error}
-                      </div>
-                    )}
-
                     <div>
-                      <Label className="text-xs font-medium text-foreground">
-                        Agent tone
+                      <Label className="text-xs font-medium text-muted-foreground">
+                        Tone
                       </Label>
                       <div className="mt-2 grid grid-cols-3 gap-2">
                         {TONES.map((t) => (
@@ -268,16 +286,16 @@ export function BrandConfigModal({
                             onClick={() =>
                               setDraft({ ...draft, tone: t.value })
                             }
-                            className={`rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            className={`press-tactile rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                               draft.tone === t.value
                                 ? "border-ops bg-ops-soft text-ops-dark"
                                 : "border-border bg-card text-foreground hover:bg-background"
                             }`}
                           >
-                            <div className="text-xs font-semibold">
+                            <div className="text-[13px] font-semibold">
                               {t.label}
                             </div>
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="mt-0.5 text-[11px] text-muted-foreground">
                               {t.hint}
                             </div>
                           </button>
@@ -285,67 +303,75 @@ export function BrandConfigModal({
                       </div>
                     </div>
 
-                    <div>
-                      <Label className="text-xs font-medium text-foreground">
-                        Allowed rescue actions
-                      </Label>
-                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {ALL_ACTIONS.map((a) => {
-                          const checked = draft.allowed_actions.includes(
-                            a.value
-                          );
-                          const id = `action-${a.value}`;
-                          return (
-                            <label
-                              key={a.value}
-                              htmlFor={id}
-                              className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2 text-xs hover:bg-background"
-                            >
-                              <Checkbox
-                                id={id}
-                                checked={checked}
-                                onCheckedChange={() => toggleAction(a.value)}
-                              />
-                              <span className="text-foreground">{a.label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <Label className="text-xs font-medium text-foreground">
-                        Supported languages &amp; scripts
-                      </Label>
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        {ALL_LANGUAGES.map((l) => {
-                          const checked = draft.languages.includes(l.value);
-                          const id = `lang-${l.value}`;
-                          return (
-                            <label
-                              key={l.value}
-                              htmlFor={id}
-                              className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2 text-xs hover:bg-background"
-                            >
-                              <Checkbox
-                                id={id}
-                                checked={checked}
-                                onCheckedChange={() => toggleLanguage(l.value)}
-                              />
-                              <span className="text-foreground">{l.label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                       <div>
+                        <Label className="text-xs font-medium text-muted-foreground">
+                          Allowed actions
+                        </Label>
+                        <div className="mt-2 space-y-1">
+                          {ALL_ACTIONS.map((a) => {
+                            const checked = draft.allowed_actions.includes(
+                              a.value
+                            );
+                            const id = `action-${a.value}`;
+                            return (
+                              <label
+                                key={a.value}
+                                htmlFor={id}
+                                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors hover:bg-background"
+                              >
+                                <Checkbox
+                                  id={id}
+                                  checked={checked}
+                                  onCheckedChange={() => toggleAction(a.value)}
+                                />
+                                <span className="text-foreground">
+                                  {a.label}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label className="text-xs font-medium text-muted-foreground">
+                          Languages
+                        </Label>
+                        <div className="mt-2 space-y-1">
+                          {ALL_LANGUAGES.map((l) => {
+                            const checked = draft.languages.includes(l.value);
+                            const id = `lang-${l.value}`;
+                            return (
+                              <label
+                                key={l.value}
+                                htmlFor={id}
+                                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors hover:bg-background"
+                              >
+                                <Checkbox
+                                  id={id}
+                                  checked={checked}
+                                  onCheckedChange={() =>
+                                    toggleLanguage(l.value)
+                                  }
+                                />
+                                <span className="text-foreground">
+                                  {l.label}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-4">
+                      <div className="flex items-center gap-2">
                         <Label
                           htmlFor="max-reschedule-days"
-                          className="text-xs font-medium text-foreground"
+                          className="whitespace-nowrap text-[13px] text-foreground"
                         >
-                          Max reschedule days
+                          Max days
                         </Label>
                         <Select
                           value={String(draft.max_reschedule_days)}
@@ -358,7 +384,7 @@ export function BrandConfigModal({
                         >
                           <SelectTrigger
                             id="max-reschedule-days"
-                            className="mt-1.5 w-full bg-card text-xs"
+                            className="h-8 w-24 text-xs"
                           >
                             <SelectValue />
                           </SelectTrigger>
@@ -372,7 +398,7 @@ export function BrandConfigModal({
 
                       <label
                         htmlFor="allow-prepaid-switch"
-                        className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2 text-xs hover:bg-background"
+                        className="flex cursor-pointer items-center gap-2 text-[13px] text-foreground"
                       >
                         <Checkbox
                           id="allow-prepaid-switch"
@@ -384,12 +410,12 @@ export function BrandConfigModal({
                             })
                           }
                         />
-                        <span>Allow prepaid switch</span>
+                        Prepaid switch
                       </label>
 
                       <label
                         htmlFor="enable-voice-fallback"
-                        className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2 text-xs hover:bg-background"
+                        className="flex cursor-pointer items-center gap-2 text-[13px] text-foreground"
                       >
                         <Checkbox
                           id="enable-voice-fallback"
@@ -401,23 +427,19 @@ export function BrandConfigModal({
                             })
                           }
                         />
-                        <span>Enable voice fallback</span>
+                        Voice fallback
                       </label>
                     </div>
                   </div>
-                ) : (
-                  <div className="text-xs text-muted-foreground">
-                    Select a brand to inspect or edit its rules.
-                  </div>
-                )}
+                ) : null}
               </div>
             </ScrollArea>
           </div>
         )}
 
-        <DialogFooter className="mx-0 mb-0 border-t border-border bg-card px-5 py-3">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            Close
+        <DialogFooter className="mx-0 mb-0 border-t border-border bg-card px-6 py-3">
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            Cancel
           </Button>
           <Button
             type="button"
@@ -427,7 +449,7 @@ export function BrandConfigModal({
             className="bg-ops text-white hover:bg-ops-dark"
           >
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Save brand rules
+            Save changes
           </Button>
         </DialogFooter>
       </DialogContent>

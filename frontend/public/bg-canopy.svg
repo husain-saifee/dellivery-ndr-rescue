@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#bfd5cc"/>
+      <stop offset="36%" stop-color="#e7efe8"/>
+      <stop offset="68%" stop-color="#d4e2da"/>
+      <stop offset="100%" stop-color="#a8c6ba"/>
+    </linearGradient>
+
+    <radialGradient id="sunGlow" cx="62%" cy="14%" r="52%">
+      <stop offset="0%" stop-color="#fff8e5" stop-opacity="0.96"/>
+      <stop offset="45%" stop-color="#f1ead5" stop-opacity="0.50"/>
+      <stop offset="100%" stop-color="#e7efe8" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="marigoldHalo" cx="83%" cy="44%" r="38%">
+      <stop offset="0%" stop-color="#f0b64a" stop-opacity="0.62"/>
+      <stop offset="50%" stop-color="#e39d28" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#e39d28" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="waveFar" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6f9788" stop-opacity="0.48"/>
+      <stop offset="55%" stop-color="#487767" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#2c5d4e" stop-opacity="0.68"/>
+    </linearGradient>
+
+    <linearGradient id="waveMid" x1="15%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stop-color="#2c6151" stop-opacity="0.78"/>
+      <stop offset="50%" stop-color="#194a3d" stop-opacity="0.86"/>
+      <stop offset="100%" stop-color="#0f362c" stop-opacity="0.92"/>
+    </linearGradient>
+
+    <linearGradient id="waveRight" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#235748" stop-opacity="0.80"/>
+      <stop offset="60%" stop-color="#123d31" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#0a2921" stop-opacity="0.95"/>
+    </linearGradient>
+
+    <linearGradient id="waveNear" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0a261e" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#144437" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#082019" stop-opacity="0.96"/>
+    </linearGradient>
+
+    <linearGradient id="goldRibbon" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c97a08" stop-opacity="0"/>
+      <stop offset="28%" stop-color="#e59a24" stop-opacity="0.88"/>
+      <stop offset="64%" stop-color="#f7cc6f" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#f5c45e" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="goldPulse" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f5b041" stop-opacity="0"/>
+      <stop offset="60%" stop-color="#fff4d2" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#f5b041" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="softBlur" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.78" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+
+    <style>
+      .pulse-a { stroke-dasharray: 180 2200; stroke-dashoffset: 0; animation: travelA 15s linear infinite; }
+      .pulse-b { stroke-dasharray: 130 2200; stroke-dashoffset: -700; animation: travelB 21s linear infinite; }
+      .pulse-c { stroke-dasharray: 110 2000; stroke-dashoffset: -300; animation: travelC 18s linear infinite; }
+      @keyframes travelA { to { stroke-dashoffset: -2380; } }
+      @keyframes travelB { to { stroke-dashoffset: -3030; } }
+      @keyframes travelC { to { stroke-dashoffset: -2410; } }
+      @media (prefers-reduced-motion: reduce) {
+        .pulse-a, .pulse-b, .pulse-c { animation: none; opacity: 0; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <rect width="1920" height="1080" fill="url(#sunGlow)"/>
+  <rect width="1920" height="1080" fill="url(#marigoldHalo)"/>
+
+  <!-- Upper-left architectural canopy folds -->
+  <path d="M-80,-40 C260,90 540,-10 810,160 C520,270 220,320 -80,480 Z" fill="#5e8c7e" opacity="0.38"/>
+  <path d="M-60,-20 C210,10 380,105 640,20 C420,175 180,220 -60,315 Z" fill="#235748" opacity="0.32"/>
+
+  <!-- Atmospheric soft depth glows -->
+  <g filter="url(#softBlur)">
+    <ellipse cx="300" cy="760" rx="540" ry="270" fill="#1d5445" opacity="0.60"/>
+    <ellipse cx="1600" cy="840" rx="580" ry="290" fill="#0e342a" opacity="0.66"/>
+    <ellipse cx="1560" cy="440" rx="360" ry="220" fill="#f0b64a" opacity="0.34"/>
+  </g>
+
+  <!-- Delicate cartographic lat/lon & contour corridor lines -->
+  <g fill="none" stroke="#154739" stroke-opacity="0.16" stroke-width="1.2">
+    <path d="M-40,340 C380,190 780,480 1240,260 C1520,125 1740,210 1980,110"/>
+    <path d="M-40,390 C400,240 800,530 1260,310 C1540,175 1760,260 1980,160"/>
+    <path d="M-40,440 C420,290 820,580 1280,360 C1560,225 1780,310 1980,210"/>
+    <path d="M-40,490 C440,340 840,630 1300,410 C1580,275 1800,360 1980,260"/>
+    <path d="M260,-40 C420,300 180,620 560,1120" stroke-dasharray="5 9" stroke-opacity="0.18"/>
+    <path d="M1380,-40 C1260,260 1560,540 1240,1120" stroke-dasharray="4 9" stroke-opacity="0.16"/>
+    <line x1="0" y1="220" x2="1920" y2="220" stroke-dasharray="2 16" stroke-opacity="0.12"/>
+  </g>
+
+  <!-- Living ambient courier light pulses (idle motion on compositor) -->
+  <path class="pulse-a" d="M-40,340 C380,190 780,480 1240,260 C1520,125 1740,210 1980,110" fill="none" stroke="url(#goldPulse)" stroke-width="2.5" stroke-linecap="round"/>
+  <path class="pulse-b" d="M580,1120 C760,720 1120,620 1960,210" fill="none" stroke="url(#goldPulse)" stroke-width="3" stroke-linecap="round"/>
+  <path class="pulse-c" d="M-40,490 C440,340 840,630 1300,410 C1580,275 1800,360 1980,260" fill="none" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Sculptural golden marigold sunlight arc -->
+  <path d="M580,1120 C760,720 1120,620 1960,210" fill="none" stroke="url(#goldRibbon)" stroke-width="22" stroke-linecap="round"/>
+  <path d="M440,1120 C680,760 1090,680 1960,285" fill="none" stroke="#f5c45e" stroke-opacity="0.40" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Sweeping layered silk valley waves -->
+  <path d="M-60,620 C260,490 560,680 920,565 C1280,455 1580,595 1980,415 L1980,1120 L-60,1120 Z" fill="url(#waveFar)"/>
+  <path d="M-60,705 C310,585 640,795 1020,675 C1380,560 1650,690 1980,525 L1980,1120 L-60,1120 Z" fill="url(#waveMid)"/>
+  <path d="M840,1120 C1120,810 1440,655 1980,605 L1980,1120 Z" fill="url(#waveRight)"/>
+  <path d="M-60,850 C340,760 680,950 1160,860 C1500,795 1740,880 1980,810 L1980,1120 L-60,1120 Z" fill="url(#waveNear)"/>
+
+  <!-- Tactile matte highlight rim on waves -->
+  <path d="M-60,620 C260,490 560,680 920,565 C1280,455 1580,595 1980,415" fill="none" stroke="#ffffff" stroke-opacity="0.38" stroke-width="1.5"/>
+  <path d="M-60,705 C310,585 640,795 1020,675 C1380,560 1650,690 1980,525" fill="none" stroke="#ffffff" stroke-opacity="0.24" stroke-width="1.2"/>
+
+  <!-- Fine route anchor marker nodes -->
+  <g fill="#f5c45e">
+    <circle cx="1442" cy="432" r="5" opacity="0.92"/>
+    <circle cx="1442" cy="432" r="16" fill="none" stroke="#f5c45e" stroke-width="1.4" opacity="0.48"/>
+    <circle cx="888" cy="702" r="3.5" opacity="0.78"/>
+  </g>
+
+  <!-- Tactile cotton-paper mineral grain -->
+  <rect width="1920" height="1080" filter="url(#grain)" opacity="0.075" style="mix-blend-mode:multiply"/>
+</svg>

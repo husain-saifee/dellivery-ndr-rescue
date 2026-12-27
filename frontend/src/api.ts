@@ -194,6 +194,13 @@ export async function fetchOpsMetrics(source?: string): Promise<OpsMetrics> {
     total_cost_inr: num(r.total_cost_inr, 0),
     rto_freight_saved_low_inr: num(r.rto_freight_saved_low_inr, 0),
     rto_freight_saved_high_inr: num(r.rto_freight_saved_high_inr, 0),
+    cod_at_risk_inr: num(r.cod_at_risk_inr, 0),
+    cod_rescued_inr: num(r.cod_rescued_inr, 0),
+    duplicate_writes_prevented: num(r.duplicate_writes_prevented, 0),
+    by_reason:
+      r.by_reason && typeof r.by_reason === "object" && !Array.isArray(r.by_reason)
+        ? (r.by_reason as OpsMetrics["by_reason"])
+        : undefined,
   };
 }
 

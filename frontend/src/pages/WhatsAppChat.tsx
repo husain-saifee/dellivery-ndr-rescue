@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
+  AlertCircle,
+  ArrowUpRight,
   CheckCheck,
-  DatabaseZap,
-  ExternalLink,
+  ChevronDown,
   Loader2,
   MessageCircle,
-  Play,
   RefreshCw,
-  Send,
-  ShieldCheck,
-  Sparkles,
+  SendHorizontal,
+  X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   fetchChatSession,
@@ -35,6 +32,8 @@ import {
   formatLanguageLabel,
   formatReasonCode,
   formatTimestamp,
+  getBrandAvatarColor,
+  getBrandInitials,
   getStateMeta,
   isTerminalState,
 } from "../utils";
@@ -45,26 +44,14 @@ interface WhatsAppChatProps {
   onInspectInOps: (awb: string) => void;
 }
 
-const QUICK_REPLIES: { label: string; text: string; tag: string }[] = [
-  { label: "Tomorrow morning", text: "Please deliver tomorrow morning", tag: "EN" },
-  {
-    label: "Kal sham (Hinglish)",
-    text: "Kal sham ko bhej dena bhaiya",
-    tag: "Hinglish",
-  },
-  {
-    label: "कल सुबह (हिंदी)",
-    text: "कृपया कल सुबह डिलीवरी कर दीजिए",
-    tag: "हिंदी",
-  },
-  {
-    label: "நாளை காலை (தமிழ்)",
-    text: "நாளை காலை டெலிவரி செய்யுங்கள்",
-    tag: "தமிழ்",
-  },
-  { label: "Yes, confirm", text: "Yes, please confirm", tag: "Confirm" },
-  { label: "Pay online / UPI", text: "Send online UPI payment link", tag: "Prepaid" },
-  { label: "STOP", text: "STOP", tag: "Opt-out" },
+const QUICK_REPLIES: { label: string; text: string }[] = [
+  { label: "Tomorrow morning", text: "Please deliver tomorrow morning" },
+  { label: "Kal sham", text: "Kal sham ko bhej dena bhaiya" },
+  { label: "कल सुबह", text: "कृपया कल सुबह डिलीवरी कर दीजिए" },
+  { label: "நாளை காலை", text: "நாளை காலை டெலிவரி செய்யுங்கள்" },
+  { label: "Confirm", text: "Yes, please confirm" },
+  { label: "Pay UPI", text: "Send online UPI payment link" },
+  { label: "STOP", text: "STOP" },
 ];
 
 function getOutcomeBanner(
@@ -82,8 +69,8 @@ function getOutcomeBanner(
 
   if (conv.opted_out || state === "CLOSED_OPT_OUT" || shipment.opted_out) {
     return {
-      title: "OPTED_OUT",
-      detail: "Customer opted out via STOP. Automated outreach halted.",
+      title: "Opted out",
+      detail: "Automated outreach stopped after STOP reply.",
       tone: "crimson",
     };
   }
@@ -92,8 +79,8 @@ function getOutcomeBanner(
     state === "RESOLVED_PREPAID_SWITCH"
   ) {
     return {
-      title: "PREPAID_PENDING",
-      detail: "Switched COD order to prepaid payment link.",
+      title: "Prepaid link sent",
+      detail: "Switched COD order to online payment.",
       tone: "rescue",
       paymentLink: shipment.payment_link,
     };
@@ -104,31 +91,31 @@ function getOutcomeBanner(
   ) {
     const slotText = shipment.next_attempt?.date
       ? `${shipment.next_attempt.date} (${shipment.next_attempt.slot ?? "slot"})`
-      : "Confirmed slot written to TMS";
+      : "Confirmed slot written to TMS.";
     return {
-      title: "REATTEMPT_SCHEDULED",
+      title: "Re-attempt scheduled",
       detail: slotText,
       tone: "rescue",
     };
   }
   if (state === "RESOLVED_ADDRESS_UPDATED") {
     return {
-      title: "ADDRESS_UPDATED",
-      detail: "Verified pincode & updated delivery address in TMS.",
+      title: "Address updated",
+      detail: "Verified pincode saved to TMS.",
       tone: "rescue",
     };
   }
   if (status === "RTO_CONFIRMED" || state === "RESOLVED_RTO_CONFIRMED") {
     return {
-      title: "RTO_CONFIRMED",
-      detail: "Return to origin confirmed in TMS.",
+      title: "RTO confirmed",
+      detail: "Return to origin recorded.",
       tone: "neutral",
     };
   }
   if (state === "CLOSED_ABUSE" || state === "ESCALATED_HUMAN") {
     return {
-      title: state,
-      detail: "Conversation escalated to Gurugram Ops desk.",
+      title: state === "CLOSED_ABUSE" ? "Closed" : "Escalated to Ops",
+      detail: "Handed off to the Ops inbox.",
       tone: "amber",
     };
   }
@@ -142,8 +129,10 @@ export function WhatsAppChat({
 }: WhatsAppChatProps) {
   const [availableList, setAvailableList] = useState<ConversationSummary[]>([]);
   const [loadingList, setLoadingList] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [awbInput, setAwbInput] = useState(initialAwb ?? "");
   const [tmsKeyInput, setTmsKeyInput] = useState("");
+  const [showKeyField, setShowKeyField] = useState(false);
   const [session, setSession] = useState<ChatSessionResponse | null>(null);
   const [starting, setStarting] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -152,14 +141,19 @@ export function WhatsAppChat({
   const [error, setError] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatCardRef = useRef<HTMLElement | null>(null);
 
   const loadAvailableAwbs = useCallback(async () => {
     setLoadingList(true);
+    setListError(null);
     try {
       const list = await fetchOpsConversations({ source: "all" });
       setAvailableList(list);
       return list;
-    } catch {
+    } catch (err) {
+      setListError(
+        err instanceof Error ? err.message : "Could not load synced shipments."
+      );
       return [];
     } finally {
       setLoadingList(false);
@@ -183,49 +177,73 @@ export function WhatsAppChat({
     }
   }, []);
 
-  const openExistingConversation = useCallback(async (convId: string, awb: string) => {
-    setStarting(true);
-    setError(null);
-    try {
-      const res = await fetchChatSession(convId);
-      setSession(res);
-      setAwbInput(res.shipment.awb || awb);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not load conversation."
-      );
-    } finally {
-      setStarting(false);
-    }
-  }, []);
+  const openExistingConversation = useCallback(
+    async (convId: string, awb: string) => {
+      setStarting(true);
+      setError(null);
+      try {
+        const res = await fetchChatSession(convId);
+        setSession(res);
+        setAwbInput(res.shipment.awb || awb);
+        if (typeof window !== "undefined" && window.innerWidth < 1024) {
+          window.setTimeout(() => {
+            chatCardRef.current?.scrollIntoView({
+              behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+                .matches
+                ? "auto"
+                : "smooth",
+              block: "start",
+            });
+          }, 60);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Could not load conversation."
+        );
+      } finally {
+        setStarting(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
+    let active = true;
     loadAvailableAwbs().then((list) => {
+      if (!active) return;
       if (initialAwb) {
         launchAwb(initialAwb);
-      } else if (list.length > 0 && !session) {
-        setAwbInput(list[0].awb);
+      } else if (list.length > 0) {
+        setAwbInput((prev) => prev || list[0].awb);
       }
     });
-  }, [initialAwb]);
+    return () => {
+      active = false;
+    };
+  }, [initialAwb, loadAvailableAwbs, launchAwb]);
 
-  // Refresh active chat session when SSE broadcasts updates (e.g., human_ops reply)
   useEffect(() => {
     if (!session?.conversation.id || sseTick === 0) return;
     fetchChatSession(session.conversation.id)
       .then(setSession)
-      .catch(() => {
-        // ignore transient refresh failure
-      });
-  }, [sseTick]);
+      .catch(() => {});
+  }, [sseTick, session?.conversation.id]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [session?.messages.length]);
+    if (!session) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    chatEndRef.current?.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+      block: "end",
+    });
+  }, [session?.messages.length, session?.conversation.id, sending]);
 
   const handleQuickStartSandbox = async () => {
     setSeeding(true);
     setError(null);
+    setListError(null);
     try {
       await seedSandboxDemo("Dellivery Live Demo");
       const list = await loadAvailableAwbs();
@@ -248,7 +266,8 @@ export function WhatsAppChat({
     if (!session?.conversation.id || !trimmed || sending) return;
     setSending(true);
     setError(null);
-    if (textToSend === composerText) {
+    const wasComposer = textToSend === composerText;
+    if (wasComposer) {
       setComposerText("");
     }
     try {
@@ -256,8 +275,11 @@ export function WhatsAppChat({
       setSession(updated);
       loadAvailableAwbs();
     } catch (err) {
+      if (wasComposer) {
+        setComposerText(trimmed);
+      }
       setError(
-        err instanceof Error ? err.message : "Failed to deliver chat message."
+        err instanceof Error ? err.message : "Failed to send message."
       );
     } finally {
       setSending(false);
@@ -269,157 +291,230 @@ export function WhatsAppChat({
     : null;
 
   return (
-    <div className="min-h-[calc(100vh-57px)] bg-[#0B141A] text-white">
-      <div className="mx-auto grid max-w-[1440px] grid-cols-1 lg:grid-cols-[360px_1fr]">
-        {/* Left Session Launcher Rail */}
-        <aside className="flex flex-col border-b border-white/10 bg-wa-canvas p-4 lg:h-[calc(100vh-57px)] lg:border-r lg:border-b-0">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-sm font-semibold text-white">
-                WhatsApp chat simulator
-              </h1>
-              <p className="text-xs text-slate-300">
-                Test customer replies in EN, Hinglish, हिंदी, or தமிழ்.
-              </p>
+    <div className="min-h-[calc(100vh-68px)] p-3 sm:p-4 lg:p-5">
+      <div className="mx-auto grid max-w-[1680px] grid-cols-1 gap-4 lg:h-[calc(100vh-112px)] lg:grid-cols-[336px_minmax(0,1fr)]">
+        {/* Floating Liquid Glass Shipment Rail */}
+        <aside className="liquid-glass flex min-w-0 flex-col overflow-hidden rounded-2xl lg:h-full">
+          <div className="shrink-0 space-y-3 border-b border-canopy/10 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h1 className="font-display text-[16px] font-bold text-canopy">
+                  WhatsApp Simulator
+                </h1>
+                <p className="text-xs text-muted-foreground">
+                  EN, Hinglish, हिंदी, or தமிழ்
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadAvailableAwbs}
+                title="Refresh shipments"
+                aria-label="Refresh shipments"
+                className="press-tactile rounded-lg p-1.5 text-muted-foreground hover:bg-white/70 hover:text-canopy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold"
+              >
+                <RefreshCw
+                  strokeWidth={1.75}
+                  className={`h-4 w-4 ${loadingList ? "animate-spin" : ""}`}
+                />
+              </button>
             </div>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              onClick={loadAvailableAwbs}
-              title="Refresh synced AWBs"
-              aria-label="Refresh synced AWBs"
-              className="border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loadingList ? "animate-spin" : ""}`}
-              />
-            </Button>
-          </div>
 
-          <Card className="mt-4 gap-0 border-white/10 bg-wa-panel p-3 text-white shadow-none ring-0">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 launchAwb(awbInput, tmsKeyInput);
               }}
-              className="space-y-2.5"
+              className="space-y-2"
             >
-              <div>
-                <Label
-                  htmlFor="chat-awb-input"
-                  className="text-[11px] font-medium text-slate-200"
-                >
-                  Shipment AWB
-                </Label>
+              <div className="flex gap-2">
                 <Input
                   id="chat-awb-input"
                   type="text"
                   value={awbInput}
                   onChange={(e) => setAwbInput(e.target.value)}
-                  placeholder="e.g. DLV100001"
-                  className="mt-1 h-8 border-white/15 bg-wa-canvas font-mono text-xs text-white placeholder:text-slate-400 focus-visible:border-emerald-400 focus-visible:ring-emerald-400/30"
+                  aria-label="Shipment AWB"
+                  placeholder="Enter AWB…"
+                  className="num-id h-9 min-w-0 flex-1 rounded-xl bg-white/80 font-mono text-base placeholder:font-sans sm:text-[13px]"
                 />
-              </div>
-
-              <div>
-                <Label
-                  htmlFor="chat-tms-key"
-                  className="text-[11px] font-medium text-slate-200"
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={starting || !awbInput.trim()}
+                  className="h-9 shrink-0 whitespace-nowrap rounded-xl bg-wa-header font-semibold text-white hover:bg-wa-headerDark"
                 >
-                  TMS API key (optional if synced)
-                </Label>
-                <Input
-                  id="chat-tms-key"
-                  type="password"
-                  value={tmsKeyInput}
-                  onChange={(e) => setTmsKeyInput(e.target.value)}
-                  placeholder="tms_..."
-                  className="mt-1 h-8 border-white/15 bg-wa-canvas font-mono text-xs text-white placeholder:text-slate-400 focus-visible:border-emerald-400 focus-visible:ring-emerald-400/30"
-                />
+                  {starting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "Open"
+                  )}
+                </Button>
               </div>
 
-              <Button
-                type="submit"
-                size="sm"
-                disabled={starting || !awbInput.trim()}
-                className="w-full bg-wa-teal text-white hover:bg-emerald-600"
+              <button
+                type="button"
+                onClick={() => setShowKeyField((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-canopy"
               >
-                {starting ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Play className="h-3.5 w-3.5" />
-                )}
-                {starting ? "Starting chat…" : "Start or resume session"}
-              </Button>
-            </form>
-          </Card>
+                Custom TMS key
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${
+                    showKeyField ? "rotate-180" : ""
+                  }`}
+                  strokeWidth={2}
+                />
+              </button>
 
-          <div className="mt-4 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-200">
-              Synced NDR shipments
-            </span>
-            <button
-              type="button"
-              onClick={handleQuickStartSandbox}
-              disabled={seeding}
-              className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-emerald-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:opacity-50"
-            >
-              <DatabaseZap className="h-3 w-3" />
-              {seeding ? "Seeding…" : "Quick Start Sandbox NDR"}
-            </button>
+              <AnimatePresence initial={false}>
+                {showKeyField && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ type: "spring", bounce: 0, duration: 0.24 }}
+                    className="overflow-hidden"
+                  >
+                    <Input
+                      id="chat-tms-key"
+                      type="password"
+                      value={tmsKeyInput}
+                      onChange={(e) => setTmsKeyInput(e.target.value)}
+                      aria-label="Optional TMS API key"
+                      placeholder="tms_… (optional)"
+                      className="mt-1 h-8 rounded-lg bg-white/85 font-mono text-xs"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </form>
           </div>
 
-          <ScrollArea className="mt-2 min-h-0 flex-1 pr-1">
-            <div className="space-y-1.5">
-              {availableList.length === 0 && !loadingList ? (
-                <div className="rounded-lg border border-dashed border-white/15 bg-white/5 p-4 text-center">
-                  <p className="text-xs text-slate-200">
-                    No synced AWBs available yet.
+          {listError && availableList.length > 0 && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-2 border-b border-crimson-border bg-crimson-soft px-4 py-2 text-xs text-crimson"
+            >
+              <span className="truncate">{listError}</span>
+              <button
+                type="button"
+                onClick={loadAvailableAwbs}
+                className="font-semibold underline"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          <ScrollArea className="h-[220px] min-w-0 lg:h-auto lg:min-h-0 lg:flex-1">
+            <div className="space-y-1 p-2">
+              {loadingList && availableList.length === 0 ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <div key={idx} className="flex gap-3 p-2.5">
+                    <div className="h-9 w-9 shrink-0 rounded-xl skeleton-shimmer" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 w-28 skeleton-shimmer" />
+                      <div className="h-3 w-36 skeleton-shimmer" />
+                    </div>
+                  </div>
+                ))
+              ) : listError && availableList.length === 0 ? (
+                <div role="alert" className="p-6 text-center">
+                  <AlertCircle
+                    strokeWidth={1.75}
+                    className="mx-auto h-5 w-5 text-crimson"
+                  />
+                  <p className="mt-2 text-sm font-semibold text-canopy">
+                    Could not load shipments
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {listError}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={loadAvailableAwbs}
+                    className="mt-3"
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : availableList.length === 0 ? (
+                <div className="p-6 text-center">
+                  <p className="text-sm font-semibold text-canopy">
+                    No synced shipments
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Seed a demo order to test the simulator.
                   </p>
                   <Button
                     type="button"
                     size="sm"
                     onClick={handleQuickStartSandbox}
                     disabled={seeding}
-                    className="mt-3 bg-wa-teal text-white hover:bg-emerald-600"
+                    className="mt-4 bg-marigold-bright font-semibold text-canopy-ink hover:bg-[#f7bd5c]"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    {seeding ? "Seeding sandbox…" : "Quick Start Sandbox NDR"}
+                    {seeding ? "Seeding…" : "Seed demo"}
                   </Button>
                 </div>
               ) : (
                 availableList.slice(0, 40).map((item) => {
+                  const isActive = session?.conversation.id === item.id;
+                  const meta = getStateMeta(item.state);
                   return (
-                    <button
+                    <motion.button
                       key={item.id}
                       type="button"
+                      whileTap={{ scale: 0.982 }}
+                      aria-current={isActive ? "true" : undefined}
                       onClick={() => openExistingConversation(item.id, item.awb)}
-                      className={`w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                        session?.conversation.id === item.id
-                          ? "border-emerald-500/50 bg-[#2A3942]"
-                          : "border-white/5 bg-wa-panel/60 hover:bg-wa-panel"
-                      }`}
+                      className="relative flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-marigold"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-white">
-                          {item.awb}
-                        </span>
-                        <span className="font-mono text-[11px] text-emerald-300">
-                          {formatInr(item.cod_amount)}
-                        </span>
+                      {isActive && (
+                        <motion.span
+                          layoutId="chat-row-active"
+                          transition={{
+                            type: "spring",
+                            stiffness: 420,
+                            damping: 34,
+                          }}
+                          className="pointer-events-none absolute inset-0 rounded-xl bg-white shadow-sm ring-1 ring-canopy/10"
+                        />
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-bold text-white shadow-xs"
+                        style={{
+                          backgroundColor: getBrandAvatarColor(item.brand_name),
+                        }}
+                      >
+                        {getBrandInitials(item.brand_name)}
+                      </span>
+                      <div className="relative z-10 min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[13.5px] font-semibold text-canopy">
+                            {item.brand_name}
+                          </span>
+                          <span className="font-display num-tab shrink-0 text-[13px] font-bold text-canopy">
+                            {formatInr(item.cod_amount)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <span
+                            aria-hidden="true"
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dotClass}`}
+                          />
+                          <span className={`font-semibold ${meta.textClass}`}>
+                            {meta.label}
+                          </span>
+                          <span className="num-id font-mono text-[11px]">
+                            {item.awb}
+                          </span>
+                          <span className="ml-auto shrink-0 text-[11px]">
+                            {formatLanguageLabel(item.language)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-300">
-                        <span className="truncate">{item.brand_name}</span>
-                        <span>{formatLanguageLabel(item.language)}</span>
-                      </div>
-                      <div className="mt-1 flex items-center justify-between text-[10px] text-slate-300">
-                        <span>{formatReasonCode(item.reason_code)}</span>
-                        <span className="font-mono text-slate-200">
-                          {item.state}
-                        </span>
-                      </div>
-                    </button>
+                    </motion.button>
                   );
                 })
               )}
@@ -427,200 +522,222 @@ export function WhatsAppChat({
           </ScrollArea>
         </aside>
 
-        {/* Right WhatsApp Mobile-Style Conversation Workspace */}
-        <section className="flex flex-col bg-[#0B141A] p-3 sm:p-6 lg:h-[calc(100vh-57px)]">
-          <div className="mx-auto flex h-full w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/10 shadow-2xl">
-            {/* WhatsApp Header */}
-            <header className="flex flex-wrap items-center justify-between gap-2 bg-wa-header px-4 py-3 text-white">
+        {/* Right Floating WhatsApp Desktop Card over Monsoon Canopy */}
+        <section
+          ref={chatCardRef}
+          className="flex min-h-[540px] min-w-0 scroll-mt-20 flex-col items-center justify-center lg:h-full lg:min-h-0"
+        >
+          <div className="flex h-full w-full max-w-[820px] min-w-0 flex-col overflow-hidden rounded-3xl border border-white/80 bg-white/95 shadow-float">
+            <header className="flex items-center justify-between gap-3 bg-wa-header px-5 py-3.5 text-white">
               {session ? (
                 <>
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">
-                      {session.shipment.brand_name.slice(0, 2).toUpperCase()}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold">
-                          {session.shipment.brand_name} Delivery Desk
-                        </span>
-                        <Badge className="bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-white">
-                          {session.shipment.awb}
-                        </Badge>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/18 text-xs font-bold text-white"
+                    >
+                      {getBrandInitials(session.shipment.brand_name)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-display truncate text-[15px] font-semibold leading-tight text-white">
+                        {session.shipment.brand_name}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-emerald-100">
-                        <span className="font-mono">
+                      <div className="mt-0.5 flex items-center gap-2 text-xs text-white/85">
+                        <span className="num-tab">
                           {formatInr(session.shipment.cod_amount)} COD
                         </span>
-                        <span>·</span>
-                        <span>
-                          {formatLanguageLabel(session.conversation.language)}
-                        </span>
-                        <span>·</span>
-                        <span>
-                          {getStateMeta(session.conversation.state).label}
+                        <span className="num-id font-mono text-[11px]">
+                          {session.shipment.awb}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <Button
+                  <button
                     type="button"
-                    size="sm"
-                    variant="ghost"
                     onClick={() => onInspectInOps(session.shipment.awb)}
-                    className="bg-white/15 text-white hover:bg-white/25 hover:text-white"
+                    className="press-tactile inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-white/16 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/26 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright"
                   >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Inspect in Ops Console
-                  </Button>
+                    Inbox
+                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
+                  </button>
                 </>
               ) : (
-                <div className="flex items-center gap-2.5">
-                  <MessageCircle className="h-5 w-5 text-emerald-200" />
-                  <div>
-                    <div className="text-sm font-semibold">
-                      Dellivery WhatsApp NDR Assistant
-                    </div>
-                    <div className="text-[11px] text-emerald-100">
-                      Select an AWB on the left or click Quick Start Sandbox NDR
-                    </div>
-                  </div>
+                <div className="flex items-center gap-3">
+                  <MessageCircle
+                    className="h-5 w-5 text-marigold-bright"
+                    strokeWidth={1.75}
+                  />
+                  <span className="font-display text-[15px] font-semibold text-white">
+                    Dellivery WhatsApp
+                  </span>
                 </div>
               )}
             </header>
 
-            {/* Live Shipment Outcome Banner */}
-            {outcomeBanner && (
-              <div
-                role="status"
-                aria-live="polite"
-                className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs ${
-                  outcomeBanner.tone === "rescue"
-                    ? "border-rescue/30 bg-rescue-soft text-rescue"
-                    : outcomeBanner.tone === "crimson"
-                    ? "border-crimson/30 bg-crimson-soft text-crimson"
-                    : outcomeBanner.tone === "amber"
-                    ? "border-amberwarn/30 bg-amberwarn-soft text-amberwarn"
-                    : "border-border bg-secondary text-foreground"
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span className="font-mono font-semibold">
-                    {outcomeBanner.title}
-                  </span>
-                  <span>— {outcomeBanner.detail}</span>
-                </div>
-                {outcomeBanner.paymentLink && (
-                  <Button
-                    asChild
-                    size="xs"
-                    className="bg-rescue text-white hover:bg-rescue/90"
-                  >
+            <AnimatePresence>
+              {outcomeBanner && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  role="status"
+                  aria-live="polite"
+                  className={`flex flex-wrap items-center justify-between gap-2 overflow-hidden border-b px-5 py-2 text-xs ${
+                    outcomeBanner.tone === "rescue"
+                      ? "border-rescue-border bg-rescue-soft text-rescue"
+                      : outcomeBanner.tone === "crimson"
+                      ? "border-crimson-border bg-crimson-soft text-crimson"
+                      : outcomeBanner.tone === "amber"
+                      ? "border-amberwarn-border bg-amberwarn-soft text-amberwarn"
+                      : "border-border bg-secondary text-canopy"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <span className="font-semibold">{outcomeBanner.title}</span>
+                    <span>{outcomeBanner.detail}</span>
+                  </div>
+                  {outcomeBanner.paymentLink && (
                     <a
                       href={outcomeBanner.paymentLink}
                       target="_blank"
                       rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-rescue underline underline-offset-2"
                     >
                       Pay online
-                      <ExternalLink className="h-3 w-3" />
+                      <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
                     </a>
-                  </Button>
-                )}
-              </div>
-            )}
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-            {/* Chat Wallpaper & Bubbles */}
             <ScrollArea className="wa-wallpaper min-h-[340px] flex-1">
-              <div className="px-4 py-4">
+              <div className="px-5 py-5">
                 {!session ? (
-                  <div className="flex min-h-[300px] flex-col items-center justify-center text-center">
-                    <Card className="max-w-sm gap-2 bg-card/95 p-5 text-foreground shadow-sm">
-                      <div className="text-sm font-semibold">
-                        Ready to test live NDR rescue
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Pick a synced shipment from the left rail or seed the
-                        sandbox to open a WhatsApp conversation with an actual
-                        TMS order.
+                  <div className="flex min-h-[340px] flex-col items-center justify-center text-center">
+                    <motion.div
+                      initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 340,
+                        damping: 28,
+                      }}
+                      className="max-w-sm rounded-2xl border border-canopy/10 bg-white/95 p-6 shadow-sm"
+                    >
+                      <h2 className="font-display text-[17px] font-bold text-canopy">
+                        Start a test conversation
+                      </h2>
+                      <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+                        Select a shipment on the left or seed a demo order to
+                        message the agent live.
                       </p>
                       <Button
                         type="button"
                         size="sm"
                         onClick={handleQuickStartSandbox}
                         disabled={seeding}
-                        className="mt-2 bg-wa-header text-white hover:bg-wa-headerDark"
+                        className="btn-sheen mt-4 bg-marigold-bright font-semibold text-canopy-ink hover:bg-[#f7bd5c]"
                       >
-                        <DatabaseZap className="h-3.5 w-3.5" />
-                        {seeding
-                          ? "Seeding sandbox…"
-                          : "Quick Start Sandbox NDR"}
+                        {seeding ? "Seeding…" : "Seed demo order"}
                       </Button>
-                    </Card>
+                    </motion.div>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     <div className="flex justify-center pb-2">
-                      <Badge
-                        variant="secondary"
-                        className="h-auto bg-card/95 px-3 py-1 text-[11px] font-normal text-foreground shadow-xs"
-                      >
-                        {formatReasonCode(session.shipment.reason_code)} ·{" "}
-                        {session.shipment.city ?? "India"}{" "}
-                        {session.shipment.original_pincode ?? ""}
-                      </Badge>
+                      <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-ink-secondary shadow-xs">
+                        {formatReasonCode(session.shipment.reason_code)}
+                        {session.shipment.city
+                          ? ` — ${session.shipment.city}`
+                          : ""}
+                      </span>
                     </div>
 
-                    {session.messages.map((msg) => {
+                    {session.messages.map((msg, idx) => {
                       const isCustomer = msg.sender === "customer";
                       const isSystem = msg.sender === "system";
                       const text = getMessageText(msg);
 
                       if (isSystem) {
                         return (
-                          <div key={msg.id} className="flex justify-center py-1">
-                            <Badge
-                              variant="outline"
-                              className="h-auto border-amberwarn/30 bg-amberwarn-soft px-3 py-1 text-[11px] font-normal text-amberwarn shadow-xs"
-                            >
+                          <motion.div
+                            key={msg.id}
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            className="flex justify-center py-1"
+                          >
+                            <span className="max-w-[85%] rounded-xl border border-amberwarn-border bg-amberwarn-soft px-3 py-1.5 text-center text-xs text-amberwarn">
                               {text}
-                            </Badge>
-                          </div>
+                            </span>
+                          </motion.div>
                         );
                       }
 
                       return (
-                        <div
+                        <motion.div
                           key={msg.id}
+                          initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{
+                            type: "spring",
+                            stiffness: 400,
+                            damping: 32,
+                            delay: Math.min(idx * 0.03, 0.12),
+                          }}
                           className={`flex ${
                             isCustomer ? "justify-end" : "justify-start"
                           }`}
                         >
                           <div
-                            className={`relative max-w-[82%] rounded-xl px-3.5 py-2 text-[13px] leading-relaxed text-[#111B21] shadow-xs ${
+                            className={`max-w-[min(82%,58ch)] rounded-2xl px-3.5 py-2 text-[14px] leading-[1.58] text-canopy-ink shadow-xs ${
                               isCustomer
-                                ? "rounded-tr-none bg-wa-out"
-                                : "rounded-tl-none bg-white"
+                                ? "rounded-tr-sm bg-wa-out"
+                                : "rounded-tl-sm bg-white"
                             }`}
                           >
                             {msg.sender === "human_ops" && (
-                              <div className="mb-0.5 text-[10px] font-semibold text-ops">
-                                Ops Specialist
+                              <div className="mb-0.5 text-[11px] font-semibold text-canopy">
+                                Ops specialist
                               </div>
                             )}
                             <div className="whitespace-pre-wrap break-words">
                               {text}
                             </div>
-                            <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-[#54656F]">
-                              <span>{formatTimestamp(msg.created_at)}</span>
+                            <div className="mt-1 flex items-center justify-end gap-1 text-[11px] leading-none text-wa-meta">
+                              <span className="num-tab">
+                                {formatTimestamp(msg.created_at)}
+                              </span>
                               {isCustomer && (
-                                <CheckCheck className="h-3.5 w-3.5 text-[#027EB5]" />
+                                <CheckCheck
+                                  strokeWidth={1.75}
+                                  className="h-3.5 w-3.5 text-[#34b7f1]"
+                                  aria-hidden="true"
+                                />
                               )}
                             </div>
                           </div>
-                        </div>
+                        </motion.div>
                       );
                     })}
+
+                    {sending && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex justify-start"
+                        role="status"
+                        aria-label="Assistant is replying"
+                      >
+                        <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-sm bg-white px-3.5 py-3 shadow-xs">
+                          <span className="typing-dot" />
+                          <span className="typing-dot" />
+                          <span className="typing-dot" />
+                        </div>
+                      </motion.div>
+                    )}
+
                     <div ref={chatEndRef} />
                   </div>
                 )}
@@ -630,39 +747,43 @@ export function WhatsAppChat({
             {error && (
               <div
                 role="alert"
-                className="border-t border-crimson/20 bg-crimson-soft px-4 py-2 text-xs text-crimson"
+                className="flex items-center justify-between gap-2 border-t border-crimson-border bg-crimson-soft px-4 py-2 text-xs text-crimson"
               >
-                {error}
+                <span className="min-w-0 truncate">{error}</span>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label="Dismiss error"
+                  className="rounded p-1 hover:bg-crimson/10"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={2} />
+                </button>
               </div>
             )}
 
-            {/* Quick-Reply Chips & Composer */}
-            <div className="border-t border-black/10 bg-[#F0F2F5] px-3 py-2.5 text-foreground">
+            <div className="border-t border-canopy/10 bg-wa-composer px-4 py-3">
               {session &&
                 !session.conversation.opted_out &&
                 !isTerminalState(session.conversation.state) &&
                 session.conversation.state !== "ESCALATED_HUMAN" && (
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {QUICK_REPLIES.map((chip) => (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      disabled={sending}
-                      onClick={() => handleSend(chip.text)}
-                      className={`min-h-[28px] rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wa-teal disabled:opacity-50 ${
-                        chip.text === "STOP"
-                          ? "border-crimson/35 bg-crimson-soft text-crimson hover:bg-crimson/15"
-                          : "border-black/15 bg-white text-[#111B21] hover:bg-emerald-50"
-                      }`}
-                    >
-                      <span className="mr-1 text-[10px] text-muted-foreground">
-                        {chip.tag}:
-                      </span>
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+                  <div className="no-scrollbar mb-2.5 flex gap-1.5 overflow-x-auto pb-0.5">
+                    {QUICK_REPLIES.map((chip) => (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        disabled={sending}
+                        onClick={() => handleSend(chip.text)}
+                        className={`press-tactile shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium disabled:opacity-50 ${
+                          chip.text === "STOP"
+                            ? "border-crimson-border bg-crimson-soft text-crimson hover:bg-crimson/15"
+                            : "border-canopy/12 bg-white text-canopy hover:bg-canopy-soft"
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
               <form
                 onSubmit={(e) => {
@@ -671,7 +792,7 @@ export function WhatsAppChat({
                 }}
                 className="flex items-center gap-2"
               >
-                <Input
+                <input
                   type="text"
                   value={composerText}
                   onChange={(e) => setComposerText(e.target.value)}
@@ -681,12 +802,12 @@ export function WhatsAppChat({
                   aria-label="WhatsApp message input"
                   placeholder={
                     !session
-                      ? "Start a shipment session on the left to reply…"
+                      ? "Open a shipment first…"
                       : session.conversation.opted_out
-                      ? "Opted out via STOP — messaging closed"
-                      : "Type a customer message in English, Hinglish, हिंदी, or தமிழ்…"
+                      ? "Opted out — messaging closed"
+                      : "Type a message…"
                   }
-                  className="h-9 flex-1 rounded-full border-black/15 bg-white px-4 text-xs text-[#111B21] placeholder:text-slate-500 focus-visible:border-wa-teal focus-visible:ring-wa-teal/30"
+                  className="h-10 min-w-0 flex-1 rounded-full border border-canopy/12 bg-white px-4 text-base text-canopy placeholder:text-muted-foreground focus:border-wa-header focus:outline-none focus:ring-2 focus:ring-wa-header/20 disabled:opacity-60 sm:text-[14px]"
                 />
                 <Button
                   type="submit"
@@ -698,12 +819,12 @@ export function WhatsAppChat({
                     session.conversation.opted_out
                   }
                   aria-label="Send message"
-                  className="h-9 w-9 rounded-full bg-wa-teal text-white hover:bg-wa-header"
+                  className="btn-sheen h-10 w-10 shrink-0 rounded-full bg-marigold-bright text-canopy-ink shadow-xs hover:bg-[#f7bd5c] disabled:bg-canopy/10 disabled:text-muted-foreground"
                 >
                   {sending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Send className="h-4 w-4" />
+                    <SendHorizontal className="h-4 w-4" strokeWidth={1.9} />
                   )}
                 </Button>
               </form>

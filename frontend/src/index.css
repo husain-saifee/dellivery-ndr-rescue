@@ -3,9 +3,10 @@
 @import "shadcn/tailwind.css";
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
-  --font-heading: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "DM Sans", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, -apple-system, sans-serif;
+  --font-display: "Bricolage Grotesque", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-heading: "Bricolage Grotesque", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -27,55 +28,92 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
 
-  /* Dellivery NDR Ops & WhatsApp Domain Tokens */
-  --color-canvas: #f7f5f0;
-  --color-surface: #ffffff;
-  --color-ink: #161b22;
-  --color-hairline: #e4dfd6;
-  --color-ops: #1f4e5f;
-  --color-ops-dark: #163a47;
-  --color-ops-soft: #eaf2f4;
-  --color-rescue: #1b6b4a;
-  --color-rescue-soft: #e9f6ef;
-  --color-amberwarn: #b85d19;
-  --color-amberwarn-soft: #fdf1e6;
-  --color-crimson: #b42318;
-  --color-crimson-soft: #fdecec;
-  --color-wa-header: #005c4b;
-  --color-wa-headerDark: #075e54;
+  --shadow-xs: 0 1px 2px rgba(13, 36, 28, 0.06);
+  --shadow-sm: 0 4px 12px -2px rgba(13, 36, 28, 0.08), 0 1px 3px rgba(13, 36, 28, 0.05);
+  --shadow-float: 0 20px 44px -10px rgba(13, 36, 28, 0.22), 0 4px 12px rgba(13, 36, 28, 0.08);
+
+  /* Signature World: Monsoon Canopy Spruce × Burnished Marigold × Celadon Glass */
+  --color-canopy: #0f3328;
+  --color-canopy-mid: #1a4d3d;
+  --color-canopy-hover: #143f32;
+  --color-canopy-soft: #e4efe9;
+  --color-canopy-ink: #0d241c;
+
+  --color-marigold: #c47606;
+  --color-marigold-bright: #f5b041;
+  --color-marigold-dark: #9c5b04;
+  --color-marigold-soft: #fef5e3;
+  --color-marigold-border: #f3d08a;
+
+  --color-sage: #dce7e1;
+  --color-sage-deep: #486358;
+  --color-ink-secondary: #324a41;
+
+  --color-ops: #0f3328;
+  --color-ops-dark: #0a241c;
+  --color-ops-soft: #e4efe9;
+
+  --color-rescue: #0c5e42;
+  --color-rescue-dot: #17b279;
+  --color-rescue-soft: #e6f6ef;
+  --color-rescue-border: #9fdcc2;
+
+  --color-amberwarn: #945207;
+  --color-amberwarn-dot: #f0a429;
+  --color-amberwarn-soft: #fef6e4;
+  --color-amberwarn-border: #f2cf88;
+
+  --color-crimson: #9e2a2b;
+  --color-crimson-dot: #dc4a4a;
+  --color-crimson-soft: #fdeeee;
+  --color-crimson-border: #f4b8b8;
+
+  /* Authentic WhatsApp Simulator tokens (/chat) */
+  --color-wa-header: #0e4a3d;
+  --color-wa-headerDark: #09352b;
+  --color-wa-teal: #0e4a3d;
   --color-wa-bg: #efeae2;
-  --color-wa-out: #d9fdd3;
-  --color-wa-teal: #008069;
-  --color-wa-canvas: #111b21;
-  --color-wa-panel: #202c33;
+  --color-wa-out: #d8f5d6;
+  --color-wa-composer: #f1f4f1;
+  --color-wa-meta: #496057;
 }
 
 :root {
-  --background: #f7f5f0;
-  --foreground: #161b22;
+  --background: #d7e3dc;
+  --foreground: #0d241c;
   --card: #ffffff;
-  --card-foreground: #161b22;
+  --card-foreground: #0d241c;
   --popover: #ffffff;
-  --popover-foreground: #161b22;
-  --primary: #1f4e5f;
+  --popover-foreground: #0d241c;
+  --primary: #0f3328;
   --primary-foreground: #ffffff;
-  --secondary: #efebe3;
-  --secondary-foreground: #161b22;
-  --muted: #efebe3;
-  --muted-foreground: #505a66;
-  --accent: #eaf2f4;
-  --accent-foreground: #163a47;
-  --destructive: #b42318;
+  --secondary: #e7eeea;
+  --secondary-foreground: #0d241c;
+  --muted: #e7eeea;
+  --muted-foreground: #465e54;
+  --accent: #e4efe9;
+  --accent-foreground: #0f3328;
+  --destructive: #9e2a2b;
   --destructive-foreground: #ffffff;
-  --border: #e4dfd6;
-  --input: #dcd6cb;
-  --ring: #1f4e5f;
-  --radius: 0.5rem;
+  --border: #cfdbd4;
+  --input: #bfd0c7;
+  --ring: #0f3328;
+  --radius: 0.75rem;
+
+  /* Emil + Apple motion curves */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 110ms;
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --press-scale: 0.965;
 }
 
 @layer base {
@@ -88,44 +126,330 @@
     font-family: var(--font-sans);
     background-color: var(--background);
     color: var(--foreground);
+    caret-color: var(--color-marigold);
+    accent-color: var(--primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
+  button,
+  a,
+  input,
+  select,
+  summary {
+    touch-action: manipulation;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-marigold);
+    outline-offset: 2px;
   }
 
   ::selection {
-    background-color: rgba(31, 78, 95, 0.16);
-    color: #163a47;
+    background-color: rgba(245, 176, 65, 0.28);
+    color: #0d241c;
   }
 }
 
-/* Warm WhatsApp chat paper surface */
-.wa-wallpaper {
-  background-color: #efeae2;
+@layer utilities {
+  .num-tab {
+    font-variant-numeric: tabular-nums;
+  }
+  .num-id {
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
 }
 
-/* Subtle custom scrollbars for dense ops panes */
-.ops-scroll::-webkit-scrollbar {
+/* Sculptural Monsoon Canopy & Marigold Arc Wallpaper (visible through Liquid Glass!) */
+.canopy-world {
+  position: relative;
+  background-color: #cfe0d7;
+  background-image: url("/bg-canopy.svg");
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+/* Apple Liquid Glass Floating Navigation Dock */
+.liquid-nav {
+  background: rgba(15, 51, 40, 0.80);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 12px 32px -8px rgba(10, 32, 25, 0.34),
+    0 2px 6px rgba(10, 32, 25, 0.16);
+}
+
+/* Apple Liquid Glass Frosted Content Panels (single layer — rich wallpaper shows cleanly through!) */
+.liquid-glass {
+  background: rgba(252, 254, 252, 0.72);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 0 0 0.5px rgba(15, 51, 40, 0.08),
+    0 14px 36px -12px rgba(13, 36, 28, 0.18),
+    0 2px 6px rgba(13, 36, 28, 0.06);
+}
+
+.liquid-glass-strong {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.80);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 16px 40px -12px rgba(13, 36, 28, 0.22),
+    0 2px 8px rgba(13, 36, 28, 0.07);
+}
+
+.liquid-well {
+  background: linear-gradient(
+    180deg,
+    rgba(232, 240, 235, 0.42) 0%,
+    rgba(244, 248, 245, 0.52) 100%
+  );
+}
+
+/* Solid tactile cotton-paper reading surface (material contrast vs frosted side glass!) */
+.paper-thread {
+  background-color: #fbfcfa;
+  background-image:
+    radial-gradient(rgba(15, 51, 40, 0.025) 0.75px, transparent 0);
+  background-size: 16px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 20px 44px -16px rgba(13, 36, 28, 0.24),
+    0 2px 6px rgba(13, 36, 28, 0.06);
+}
+
+/* Physical ink-seal courier stamp for resolved/closed shipments */
+.dispatch-stamp {
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transform: rotate(-2.5deg);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* Shipping waybill perforated divider */
+.waybill-perf {
+  border-top: 1.5px dashed rgba(255, 255, 255, 0.28);
+}
+
+.waybill-perf-light {
+  border-left: 1.5px dashed rgba(15, 51, 40, 0.16);
+}
+
+/* Apple Liquid Glass pointer-tracking Fresnel rim highlight (isolated overlay) */
+.specular-layer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(255, 248, 224, 0.22),
+    transparent 65%
+  );
+}
+@media (hover: hover) and (pointer: fine) {
+  .specular-host:hover .specular-layer {
+    opacity: 1;
+  }
+}
+
+.specular-layer-light {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
+  background: radial-gradient(
+    300px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(245, 176, 65, 0.14),
+    rgba(255, 255, 255, 0.35) 35%,
+    transparent 70%
+  );
+}
+@media (hover: hover) and (pointer: fine) {
+  .specular-host:hover .specular-layer-light {
+    opacity: 1;
+  }
+}
+
+/* Subtle tactile hover sheen on primary marigold buttons */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+  transition: transform 120ms var(--ease-out), background-color 150ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-sheen:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -4px rgba(196, 118, 6, 0.45);
+  }
+}
+.btn-sheen:active:not(:disabled) {
+  transform: translateY(0) scale(0.965);
+}
+
+/* Tactile warm WhatsApp chat paper */
+.wa-wallpaper {
+  background-color: #ece8df;
+  background-image:
+    radial-gradient(rgba(15, 51, 40, 0.055) 1px, transparent 0),
+    radial-gradient(rgba(196, 118, 6, 0.05) 1px, transparent 0);
+  background-size: 20px 20px, 36px 36px;
+  background-position: 0 0, 12px 14px;
+}
+
+/* Instant pointer-down press feedback */
+.press-tactile {
+  transition: transform var(--duration-press) var(--ease-out),
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+.press-tactile:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+@keyframes ndr-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background-color: rgba(15, 51, 40, 0.08);
+}
+
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 100%
+  );
+  animation: ndr-shimmer 1.45s infinite var(--ease-in-out);
+}
+
+@keyframes ndr-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+.typing-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--color-wa-meta);
+  animation: ndr-typing 1.2s infinite ease-in-out;
+}
+.typing-dot:nth-child(2) {
+  animation-delay: 160ms;
+}
+.typing-dot:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+*::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-.ops-scroll::-webkit-scrollbar-track {
+*::-webkit-scrollbar-track {
   background: transparent;
 }
-.ops-scroll::-webkit-scrollbar-thumb {
-  background: #d5cfc4;
+*::-webkit-scrollbar-thumb {
+  background: rgba(15, 51, 40, 0.22);
   border-radius: 9999px;
 }
-.ops-scroll::-webkit-scrollbar-thumb:hover {
-  background: #b7afa1;
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(15, 51, 40, 0.38);
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Apple Accessibility Triad */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-nav {
+    background: #0f3328;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .liquid-glass,
+  .liquid-glass-strong {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .liquid-well {
+    background: #eef3ef;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .liquid-glass,
+  .liquid-glass-strong {
+    background: #ffffff;
+    border-color: #324a41;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .animate-pulse {
-    animation: none;
+  .skeleton-shimmer::after,
+  .typing-dot {
+    animation: none !important;
+  }
+  .press-tactile:active:not(:disabled),
+  [data-slot="button"]:active:not(:disabled) {
+    transform: none !important;
   }
 }

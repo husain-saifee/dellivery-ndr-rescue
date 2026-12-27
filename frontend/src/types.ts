@@ -28,6 +28,20 @@ export interface OpsMetrics {
   total_cost_inr: number;
   rto_freight_saved_low_inr?: number;
   rto_freight_saved_high_inr?: number;
+  cod_at_risk_inr?: number;
+  cod_rescued_inr?: number;
+  duplicate_writes_prevented?: number;
+  by_reason?: Record<
+    string,
+    {
+      total: number;
+      rescued: number;
+      rto: number;
+      opted_out: number;
+      needs_human: number;
+      rescued_pct: number;
+    }
+  >;
 }
 
 export interface ShipmentSummary {

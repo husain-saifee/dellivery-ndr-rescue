@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchHealth, seedSandboxDemo, syncTms } from "./api";
+import { MotionConfig } from "motion/react";
+import {
+  fetchHealth,
+  fetchOpsConversations,
+  seedSandboxDemo,
+  syncTms,
+} from "./api";
 import { BrandConfigModal } from "./components/BrandConfigModal";
+import { CommandPalette } from "./components/CommandPalette";
 import { TopNav } from "./components/TopNav";
 import { OpsConsole } from "./pages/OpsConsole";
 import { WhatsAppChat } from "./pages/WhatsAppChat";
+import type { ConversationSummary } from "./types";
 
 type AppRoute = "/" | "/chat";
 
@@ -23,6 +31,9 @@ export function App() {
   const [sseTick, setSseTick] = useState(0);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [brandsOpen, setBrandsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteConvs, setPaletteConvs] = useState<ConversationSummary[]>([]);
+  const [jumpConvId, setJumpConvId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [llmProvider, setLlmProvider] = useState<string>("");
@@ -56,6 +67,24 @@ export function App() {
       .then((h) => setLlmProvider(h.llm_provider ?? ""))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!paletteOpen) return;
+    fetchOpsConversations({ source: "all" })
+      .then(setPaletteConvs)
+      .catch(() => {});
+  }, [paletteOpen]);
 
   useEffect(() => {
     const es = new EventSource("/api/ops/stream");
@@ -136,45 +165,69 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <TopNav
-        currentPath={route}
-        onNavigate={(path) => navigate(path)}
-        sseConnected={sseConnected}
-        llmProvider={llmProvider}
-        onSeedSandbox={handleSeedSandbox}
-        onSyncTms={handleSyncTms}
-        onOpenBrands={() => setBrandsOpen(true)}
-        seeding={seeding}
-        syncing={syncing}
-      />
-
-      {route === "/chat" ? (
-        <WhatsAppChat
-          initialAwb={routeAwb}
-          sseTick={sseTick}
-          onInspectInOps={(awb) => navigate("/", awb)}
-        />
-      ) : (
-        <OpsConsole
-          initialAwb={routeAwb}
-          sseTick={sseTick}
-          refreshNonce={refreshNonce}
+    <MotionConfig reducedMotion="user">
+      <div
+        className={
+          route === "/"
+            ? "canopy-world flex min-h-screen flex-col text-foreground lg:h-screen lg:overflow-hidden"
+            : "canopy-world min-h-screen text-foreground"
+        }
+      >
+        <TopNav
+          currentPath={route}
+          onNavigate={(path) => navigate(path)}
+          sseConnected={sseConnected}
+          llmProvider={llmProvider}
           onSeedSandbox={handleSeedSandbox}
           onSyncTms={handleSyncTms}
+          onOpenBrands={() => setBrandsOpen(true)}
+          onOpenPalette={() => setPaletteOpen(true)}
           seeding={seeding}
           syncing={syncing}
-          onOpenInChat={(awb) => navigate("/chat", awb)}
-          bannerFeedback={bannerFeedback}
         />
-      )}
 
-      <BrandConfigModal
-        open={brandsOpen}
-        onClose={() => setBrandsOpen(false)}
-        onSaved={() => setRefreshNonce((n) => n + 1)}
-      />
-    </div>
+        {route === "/chat" ? (
+          <WhatsAppChat
+            initialAwb={routeAwb}
+            sseTick={sseTick}
+            onInspectInOps={(awb) => navigate("/", awb)}
+          />
+        ) : (
+          <OpsConsole
+            initialAwb={routeAwb}
+            jumpConvId={jumpConvId}
+            sseTick={sseTick}
+            refreshNonce={refreshNonce}
+            onSeedSandbox={handleSeedSandbox}
+            onSyncTms={handleSyncTms}
+            seeding={seeding}
+            syncing={syncing}
+            onOpenInChat={(awb) => navigate("/chat", awb)}
+            bannerFeedback={bannerFeedback}
+          />
+        )}
+
+        <BrandConfigModal
+          open={brandsOpen}
+          onClose={() => setBrandsOpen(false)}
+          onSaved={() => setRefreshNonce((n) => n + 1)}
+        />
+
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          conversations={paletteConvs}
+          onSelectConversation={(id) => {
+            setJumpConvId(id);
+            navigate("/");
+          }}
+          onNavigate={(path) => navigate(path)}
+          onOpenBrands={() => setBrandsOpen(true)}
+          onSyncTms={handleSyncTms}
+          onSeedSandbox={handleSeedSandbox}
+        />
+      </div>
+    </MotionConfig>
   );
 }
 

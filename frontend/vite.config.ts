@@ -22,5 +22,13 @@ export default defineConfig({
   build: {
     outDir: "../app/static",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom"],
+          "vendor-motion": ["motion"],
+        },
+      },
+    },
   },
 });

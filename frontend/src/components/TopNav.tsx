@@ -1,13 +1,6 @@
-import {
-  DatabaseZap,
-  MessageSquare,
-  PackageCheck,
-  Radio,
-  RefreshCw,
-  SlidersHorizontal,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { useRef } from "react";
+import { motion } from "motion/react";
+import { RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 
 interface TopNavProps {
   currentPath: "/" | "/chat";
@@ -17,9 +10,15 @@ interface TopNavProps {
   onSeedSandbox?: () => void;
   onSyncTms?: () => void;
   onOpenBrands?: () => void;
+  onOpenPalette?: () => void;
   seeding?: boolean;
   syncing?: boolean;
 }
+
+const NAV_ITEMS: { path: "/" | "/chat"; label: string }[] = [
+  { path: "/", label: "Inbox" },
+  { path: "/chat", label: "Simulator" },
+];
 
 export function TopNav({
   currentPath,
@@ -29,142 +28,171 @@ export function TopNav({
   onSeedSandbox,
   onSyncTms,
   onOpenBrands,
+  onOpenPalette,
   seeding = false,
   syncing = false,
 }: TopNavProps) {
+  const glintRef = useRef<HTMLSpanElement | null>(null);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = glintRef.current;
+    if (!el) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
+
+  const statusTooltip = [
+    sseConnected ? "Live updates connected" : "Reconnecting live updates",
+    llmProvider
+      ? llmProvider === "unconfigured"
+        ? "Model: unconfigured"
+        : `Model: ${llmProvider}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" — ");
+
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1640px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-5 lg:flex-nowrap">
-        <div className="flex items-center gap-5">
+    <header className="sticky top-0 z-30 shrink-0 px-3 pt-2.5 sm:px-5 sm:pt-3">
+      <div
+        onPointerMove={handlePointerMove}
+        className="specular-host liquid-nav relative mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-2 overflow-hidden rounded-2xl px-3 text-white sm:gap-4 sm:px-4"
+      >
+        <span ref={glintRef} aria-hidden="true" className="specular-layer" />
+
+        <div className="relative z-10 flex min-w-0 items-center gap-2.5 sm:gap-4">
           <button
             type="button"
             onClick={() => onNavigate("/")}
-            className="flex items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            aria-label="Dellivery home"
+            className="press-tactile flex shrink-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-ops text-white">
-              <PackageCheck className="h-4 w-4" />
+            <svg
+              width="30"
+              height="30"
+              viewBox="0 0 30 30"
+              fill="none"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <rect width="30" height="30" rx="9" fill="#f5b041" />
+              <path
+                d="M8 15h11.5M15.5 10l5 5-5 5"
+                stroke="#0d241c"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="font-display hidden whitespace-nowrap text-[17px] font-bold tracking-[-0.025em] text-white sm:inline">
+              Dellivery
             </span>
-            <div>
-              <div className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">
-                Dellivery NDR Rescue
-              </div>
-              <div className="whitespace-nowrap text-[11px] text-muted-foreground">
-                Last-mile COD recovery desk
-              </div>
-            </div>
           </button>
 
           <nav
             aria-label="Primary workspace"
-            className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5"
+            className="relative flex shrink-0 items-center rounded-xl bg-white/10 p-1"
           >
-            <Button
-              type="button"
-              size="sm"
-              variant={currentPath === "/" ? "secondary" : "ghost"}
-              onClick={() => onNavigate("/")}
-              aria-current={currentPath === "/" ? "page" : undefined}
-              className={
-                currentPath === "/"
-                  ? "bg-card text-foreground shadow-xs hover:bg-card"
-                  : "text-muted-foreground hover:text-foreground"
-              }
-            >
-              Ops Console
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={currentPath === "/chat" ? "default" : "ghost"}
-              onClick={() => onNavigate("/chat")}
-              aria-current={currentPath === "/chat" ? "page" : undefined}
-              className={
-                currentPath === "/chat"
-                  ? "bg-wa-header text-white hover:bg-wa-headerDark"
-                  : "text-muted-foreground hover:text-foreground"
-              }
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              WhatsApp Chat
-            </Button>
+            {NAV_ITEMS.map((item) => {
+              const active = currentPath === item.path;
+              return (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => onNavigate(item.path)}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative z-10 whitespace-nowrap rounded-lg px-3 py-1 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright ${
+                    active ? "text-canopy-ink" : "text-white/80 hover:text-white"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="nav-active-pill"
+                      transition={{
+                        type: "spring",
+                        stiffness: 460,
+                        damping: 34,
+                      }}
+                      className="absolute inset-0 -z-10 rounded-lg bg-white shadow-xs"
+                    />
+                  )}
+                  {item.label}
+                </button>
+              );
+            })}
           </nav>
+
+          {onOpenPalette && (
+            <button
+              type="button"
+              onClick={onOpenPalette}
+              aria-label="Open command palette"
+              className="press-tactile hidden h-8 items-center gap-2 rounded-xl border border-white/14 bg-white/8 px-3 text-xs text-white/75 hover:bg-white/14 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright md:inline-flex"
+            >
+              <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Jump</span>
+              <kbd className="rounded bg-white/14 px-1.5 py-0.5 font-mono text-[11px] leading-none text-white/90">
+                ⌘K
+              </kbd>
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {llmProvider && (
-            <Badge
-              variant="outline"
-              title="Active NLU brain"
-              className={`h-6 px-2.5 font-mono text-[10px] font-medium ${
-                llmProvider === "unconfigured"
-                  ? "border-amberwarn/30 bg-amberwarn-soft text-amberwarn"
-                  : "border-ops/25 bg-ops-soft text-ops-dark"
-              }`}
-            >
-              {llmProvider === "unconfigured" ? "LLM unset" : llmProvider}
-            </Badge>
-          )}
-          <Badge
-            variant="outline"
-            title={
-              sseConnected
-                ? "Live SSE stream connected"
-                : "Connecting to live SSE stream"
-            }
-            className={`h-6 gap-1.5 px-2.5 text-[11px] font-medium ${
-              sseConnected
-                ? "border-rescue/30 bg-rescue-soft text-rescue"
-                : "border-border bg-background text-muted-foreground"
-            }`}
+        <div className="relative z-10 flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <span
+            title={statusTooltip}
+            className="hidden items-center gap-1.5 px-2 text-xs font-medium text-white/80 sm:inline-flex"
           >
-            <Radio
-              className={`h-3 w-3 ${sseConnected ? "animate-pulse" : ""}`}
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                sseConnected ? "bg-[#34d399]" : "bg-white/40"
+              }`}
             />
-            {sseConnected ? "Live stream" : "Stream offline"}
-          </Badge>
+            {sseConnected ? "Live" : "Offline"}
+          </span>
 
           {currentPath === "/" && (
             <>
               {onOpenBrands && (
-                <Button
+                <button
                   type="button"
-                  size="sm"
-                  variant="outline"
                   onClick={onOpenBrands}
+                  className="press-tactile hidden h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-[13px] font-medium text-white/85 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright sm:inline-flex"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
-                  Brand config
-                </Button>
+                  <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Brands
+                </button>
               )}
 
               {onSyncTms && (
-                <Button
+                <button
                   type="button"
-                  size="sm"
-                  variant="outline"
                   onClick={onSyncTms}
                   disabled={syncing}
+                  aria-label="Sync TMS"
+                  className="press-tactile inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/18 bg-white/8 px-2.5 text-[13px] font-medium text-white hover:bg-white/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marigold-bright disabled:opacity-50"
                 >
                   <RefreshCw
-                    className={`h-3.5 w-3.5 text-ops ${
-                      syncing ? "animate-spin" : ""
-                    }`}
+                    className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
+                    strokeWidth={1.75}
                   />
-                  {syncing ? "Syncing TMS…" : "Sync TMS"}
-                </Button>
+                  <span className="hidden sm:inline">
+                    {syncing ? "Syncing" : "Sync"}
+                  </span>
+                </button>
               )}
 
               {onSeedSandbox && (
-                <Button
+                <button
                   type="button"
-                  size="sm"
                   onClick={onSeedSandbox}
                   disabled={seeding}
-                  className="bg-ops text-white hover:bg-ops-dark"
+                  className="btn-sheen inline-flex h-8 items-center whitespace-nowrap rounded-xl bg-marigold-bright px-3.5 text-[13px] font-semibold text-canopy-ink shadow-xs hover:bg-[#f7bd5c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-60"
                 >
-                  <DatabaseZap className="h-3.5 w-3.5" />
-                  {seeding ? "Seeding sandbox…" : "Seed Sandbox Demo"}
-                </Button>
+                  {seeding ? "Seeding…" : "Seed demo"}
+                </button>
               )}
             </>
           )}
