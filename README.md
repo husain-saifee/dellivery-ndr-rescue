@@ -16,6 +16,9 @@
 ![React](https://img.shields.io/badge/React-18-0f3328?style=flat-square)
 ![Gemini](https://img.shields.io/badge/Gemini-3.5_Flash--Lite-c47606?style=flat-square)
 
+<br /><br />
+**[Live Ops Inbox](https://dellivery-ndr-rescue-ppy3.onrender.com)** &nbsp;·&nbsp; **[WhatsApp Simulator](https://dellivery-ndr-rescue-ppy3.onrender.com/chat)** &nbsp;·&nbsp; **[Architecture](ARCHITECTURE.md)** &nbsp;·&nbsp; **[Demo Video](assets/demo.mp4)**
+
 </div>
 
 ---
@@ -82,9 +85,9 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 
 On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
-- **Live deployment:** `https://dellivery-ndr-rescue-ppy3.onrender.com` (Render Free Docker + Neon Postgres in Singapore)
-- **Ops Inbox:** `http://127.0.0.1:8000/` (local) · `/` (live)
-- **WhatsApp Simulator:** `http://127.0.0.1:8000/chat` (local) · `/chat` (live)
+- **Live deployment:** [https://dellivery-ndr-rescue-ppy3.onrender.com](https://dellivery-ndr-rescue-ppy3.onrender.com) (Render Free Docker + Neon Postgres in Singapore)
+- **Ops Inbox:** `http://127.0.0.1:8000/` (local) · [`/`](https://dellivery-ndr-rescue-ppy3.onrender.com/) (live)
+- **WhatsApp Simulator:** `http://127.0.0.1:8000/chat` (local) · [`/chat`](https://dellivery-ndr-rescue-ppy3.onrender.com/chat) (live)
 - **Health check:** `http://127.0.0.1:8000/api/health`
 - **Test logins / demo data:** **No login required.** Seven synthetic orders (`DEMO1001–DEMO1007`) auto-seed when `SEED_DEMO_ON_EMPTY=true` (or via `python -m scripts.seed_demo`). Use **Seed demo** in the top bar (or `POST /v1/sandbox/tenants` on the TMS) to test live sandbox shipments.
 
