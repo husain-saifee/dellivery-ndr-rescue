@@ -47,12 +47,13 @@ export class ApiError extends Error {
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const { headers: initHeaders, ...rest } = init ?? {};
   const res = await fetch(url, {
+    ...rest,
     headers: {
       "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
+      ...(initHeaders as Record<string, string> | undefined),
     },
-    ...init,
   });
 
   const text = await res.text();
