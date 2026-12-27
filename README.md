@@ -43,6 +43,7 @@ Cash-on-delivery Non-Delivery Reports (NDRs) turn profitable D2C orders into cos
 - **Prevents PII leaks and unauthorized promises:** `app/safety/pii.py` normalizes Devanagari/Tamil digits before masking phones, UPI handles, emails, PAN, cards, Aadhaar, and API keys; `PIIRedactingFilter` runs in O(1) static regexes without crashing `uvicorn.access`.
 - **Handles Indian multilingual edge cases natively:** Negation-stripped IST dates (`"not today, tomorrow morning"`), `28 tarikh` / `28 Dec` / `10 baje` / `6 மணிக்கு`, courier-remark-aware openers across EN, Hinglish, Hindi Devanagari, and Tamil script, and one-shot `address + slot` chaining.
 - **Keeps Ops in full control:** Real-time SSE inbox (`/`), WhatsApp simulator (`/chat`), `⌘K` Command Palette, `J`/`K`/`D` keyboard navigation, human takeover pausing AI immediately, per-brand policy modal, and interactive TTS + DTMF (`1`/`2`/`3`) voice fallback.
+- **Zero-config BYOK fallback when no server key is set:** When `GEMINI_API_KEY` is unset, `/chat` surfaces a centered inline key card (also reachable via top-bar **Add key** or `⌘K`) that stores the key only in `window.sessionStorage` and sends it per request over `X-Gemini-Api-Key` — never persisted to the server, database, or logs.
 
 ## Architecture
 
@@ -106,10 +107,10 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
 | Check | Command | Verified Result |
 | --- | --- | --- |
-| Full test suite | `python -m pytest -q` | `60 passed, 1 warning` |
+| Full test suite | `python -m pytest -q` | `61 passed, 1 warning` |
 | 300-sample eval (offline) | `python -m eval.run_eval --provider mock` | `300/300 (100.00%)`, `34/34` faults reconciled, `0` safety violations, `₹0.25` projected cost/rescue |
 | 60-case adversarial eval | `python -m eval.adversarial_eval --provider offline` | `60/60 (100.0%)`, `4/4` faults reconciled, `0` safety violations |
-| Frontend build | `npm --prefix frontend run build` | Exit `0`, zero warnings (`index.js` `96.36 kB` gzip) |
+| Frontend build | `npm --prefix frontend run build` | Exit `0`, zero warnings (`index.js` `100.17 kB` gzip) |
 
 > [!NOTE]
 > The 300-sample and 60-case runs above are **offline** pipeline verifications (`FakeLLMClient` / Tier-1 `fast_nlu` + `best_effort_fallback`). Set `GEMINI_API_KEY` in `.env` and run `python -m eval.run_eval --provider gemini` to evaluate with live Gemini 3.5 Flash-Lite.
