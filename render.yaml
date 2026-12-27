@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: dellivery-ndr-rescue
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: ENABLE_EVAL_HOOKS
+        value: "true"
+      - key: ENABLE_BACKGROUND_WORKERS
+        value: "false"
+      - key: SEED_DEMO_ON_EMPTY
+        value: "true"
+      - key: RESPECT_QUIET_HOURS
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TMS_DEFAULT_API_KEY
+        sync: false

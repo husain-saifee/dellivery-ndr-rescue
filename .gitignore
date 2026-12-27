@@ -19,9 +19,9 @@ _tenant.json
 # Scratch / Capture Artifacts
 pack_repo.py
 repo_snapshot.txt
-live_proof.txt
+live_proof*.txt
 soft_implementation_plan.md
-spine.txt
+spine*.txt
 .shots/
 assets/_*
 *.webm

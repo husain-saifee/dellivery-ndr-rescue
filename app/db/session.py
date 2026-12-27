@@ -22,10 +22,19 @@ def _configure_sqlite_engine(engine: Engine) -> None:
             cursor.close()
 
 
+def normalize_database_url(url: str) -> str:
+    """Normalize postgres:// and bare postgresql:// URLs to psycopg v3 driver."""
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
 def create_engine_and_session(
     database_url: str | None = None,
 ) -> tuple[Engine, sessionmaker[Session]]:
-    url = database_url or get_settings().database_url
+    url = normalize_database_url(database_url or get_settings().database_url)
     is_sqlite = url.startswith("sqlite")
     kwargs: dict[str, Any] = {}
     if is_sqlite:
@@ -33,6 +42,7 @@ def create_engine_and_session(
     else:
         kwargs["pool_pre_ping"] = True
         kwargs["pool_recycle"] = 300
+        kwargs["connect_args"] = {"connect_timeout": 15}
 
     engine = create_engine(url, **kwargs)
     if is_sqlite:

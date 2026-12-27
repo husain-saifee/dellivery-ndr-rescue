@@ -768,3 +768,16 @@ def test_byok_gemini_header_isolated_and_never_persisted(tmp_path: Path, monkeyp
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_normalize_database_url_for_neon_psycopg() -> None:
+    from app.db.session import normalize_database_url
+
+    assert normalize_database_url("postgres://u:p@ep-abc-pooler.aws.neon.tech/neondb?sslmode=require") == (
+        "postgresql+psycopg://u:p@ep-abc-pooler.aws.neon.tech/neondb?sslmode=require"
+    )
+    assert normalize_database_url("postgresql://u:p@ep-abc-pooler.aws.neon.tech/neondb?sslmode=require") == (
+        "postgresql+psycopg://u:p@ep-abc-pooler.aws.neon.tech/neondb?sslmode=require"
+    )
+    assert normalize_database_url("postgresql+psycopg://u:p@host/db") == "postgresql+psycopg://u:p@host/db"
+    assert normalize_database_url("sqlite:///./ndr_rescue.db") == "sqlite:///./ndr_rescue.db"
