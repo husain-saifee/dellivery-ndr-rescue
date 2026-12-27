@@ -44,6 +44,23 @@ def _attempt2_note(language: str, attempt_no: int) -> str:
     return " This is the final attempt before automatic return (RTO)."
 
 
+def opener_subtype(reason_code: str, courier_remark: str | None = None) -> str:
+    """Split ADDRESS_ISSUE and CUSTOMER_REFUSED openers using courier_remark."""
+    remark = (courier_remark or "").strip().lower()
+    if reason_code == "ADDRESS_ISSUE":
+        if "pincode" in remark or "pin code" in remark:
+            return "ADDRESS_PINCODE"
+        if "landmark" in remark or "locate" in remark:
+            return "ADDRESS_LANDMARK"
+        if "house" in remark or "incomplete" in remark or "missing" in remark:
+            return "ADDRESS_HOUSE"
+    if reason_code == "CUSTOMER_REFUSED":
+        if not remark or "not ordered" in remark:
+            return "REFUSED_NOT_ORDERED"
+        return "REFUSED_DOOR"
+    return reason_code
+
+
 def render_opener(
     *,
     reason_code: str,
@@ -53,11 +70,13 @@ def render_opener(
     tone: str = "friendly",
     awb: str | None = None,
     attempt_no: int = 1,
+    courier_remark: str | None = None,
 ) -> str:
     amt = format_amount(cod_amount)
     prefix = _greeting_prefix(language, tone)
     awb_tag = f" (AWB {awb[-4:]})" if awb and tone == "formal" else ""
     urgency = _attempt2_note(language, attempt_no)
+    key = opener_subtype(reason_code, courier_remark)
 
     if language == "hi":
         bodies = {
@@ -69,20 +88,36 @@ def render_opener(
                 f"आपके {brand_name} ऑर्डर{awb_tag} (COD {amt}) का पता अधूरा या गलत होने से डिलीवरी नहीं हो सकी। "
                 "कृपया पूरा पता, नज़दीकी लैंडमार्क और 6-अंकीय पिनकोड साझा करें।"
             ),
+            "ADDRESS_PINCODE": (
+                f"कूरियर ने आपके {brand_name} ऑर्डर{awb_tag} (COD {amt}) में पिनकोड मेल न खाने की जानकारी दी है। "
+                "कृपया पूरा सही पता, नज़दीकी लैंडमार्क और सही 6-अंकीय पिनकोड साझा करें।"
+            ),
+            "ADDRESS_HOUSE": (
+                f"आपके {brand_name} ऑर्डर{awb_tag} (COD {amt}) के पते में मकान/फ्लैट नंबर अधूरा था। "
+                "कृपया पूरा पता (मकान/फ्लैट नंबर), नज़दीकी लैंडमार्क और 6-अंकीय पिनकोड साझा करें।"
+            ),
+            "ADDRESS_LANDMARK": (
+                f"कूरियर आपके {brand_name} ऑर्डर{awb_tag} (COD {amt}) का पता नहीं ढूंढ सका, नज़दीकी लैंडमार्क चाहिए। "
+                "कृपया पूरा पता, लैंडमार्क और 6-अंकीय पिनकोड साझा करें।"
+            ),
             "FUTURE_DELIVERY_REQUESTED": (
                 f"आपके {brand_name} ऑर्डर{awb_tag} (COD {amt}) की डिलीवरी आगे बढ़ाने का अनुरोध मिला है। "
                 "कृपया अगले 3 दिनों में (रविवार छोड़कर) अपनी पसंदीदा तारीख और समय (सुबह/दोपहर/शाम) बताएं।"
             ),
-            "CUSTOMER_REFUSED": (
-                f"आपके {brand_name} ऑर्डर{awb_tag} (COD {amt}) की डिलीवरी अस्वीकार की गई। "
+            "REFUSED_NOT_ORDERED": (
+                f"कूरियर ने बताया कि आपने {brand_name} ऑर्डर{awb_tag} (COD {amt}) ऑर्डर न करने की बात कही। "
                 "क्या घर में किसी सदस्य ने इसे ऑर्डर किया हो सकता है? यदि चाहिए तो पसंदीदा समय बताएं, या रद्द/वापस (RTO) की पुष्टि करें।"
+            ),
+            "REFUSED_DOOR": (
+                f"आपके {brand_name} ऑर्डर{awb_tag} (COD {amt}) की डिलीवरी दरवाजे पर अस्वीकार की गई। "
+                "क्या आप दोबारा डिलीवरी स्लॉट बुक करना चाहते हैं, या ऑर्डर रद्द/वापस (RTO) की पुष्टि करें?"
             ),
             "COD_NOT_READY": (
                 f"नकद राशि तैयार न होने से आपका {brand_name} ऑर्डर{awb_tag} (COD {amt}) डिलीवर नहीं हो सका। "
                 "क्या आप ऑनलाइन/UPI से भुगतान करने के लिए लिंक चाहेंगे या नया डिलीवरी समय चुनेंगे?"
             ),
         }
-        return prefix + bodies.get(reason_code, bodies["CUSTOMER_NOT_REACHABLE"]) + urgency
+        return prefix + bodies.get(key, bodies["CUSTOMER_NOT_REACHABLE"]) + urgency
 
     if language == "ta":
         bodies = {
@@ -94,20 +129,36 @@ def render_opener(
                 f"உங்கள் {brand_name} ஆர்டர்{awb_tag} (COD {amt}) முகவரி முழுமையற்றதாக இருந்ததால் டெலிவரி செய்ய முடியவில்லை. "
                 "தயவுசெய்து முழு முகவரி, அருகிலுள்ள அடையாளம் (landmark) மற்றும் 6-இலக்க பின்கோடு அனுப்பவும்."
             ),
+            "ADDRESS_PINCODE": (
+                f"உங்கள் {brand_name} ஆர்டரில்{awb_tag} (COD {amt}) பின்கோடு பொருந்தவில்லை என கூரியர் குறித்துள்ளார். "
+                "முழு முகவரி, அருகிலுள்ள அடையாளம் மற்றும் சரியான 6-இலக்க பின்கோடை பகிரவும்."
+            ),
+            "ADDRESS_HOUSE": (
+                f"உங்கள் {brand_name} ஆர்டரின்{awb_tag} (COD {amt}) முகவரியில் வீடு/பிளாட் எண் இல்லை. "
+                "முழு முகவரி (வீடு/பிளாட் எண்), அடையாளம் மற்றும் 6-இலக்க பின்கோடை பகிரவும்."
+            ),
+            "ADDRESS_LANDMARK": (
+                f"உங்கள் {brand_name} ஆர்டரின்{awb_tag} (COD {amt}) முகவரியைக் கண்டறிய முடியவில்லை, அருகிலுள்ள அடையாளம் தேவை. "
+                "முழு முகவரி, அடையாளம் மற்றும் 6-இலக்க பின்கோடை பகிரவும்."
+            ),
             "FUTURE_DELIVERY_REQUESTED": (
                 f"உங்கள் {brand_name} ஆர்டர்{awb_tag} (COD {amt}) டெலிவரியை ஒத்திவைக்கக் கோரியுள்ளீர்கள். "
                 "அடுத்த 3 நாட்களில் (ஞாயிறு தவிர) எந்த நாள் மற்றும் நேரம் (காலை/மதியம்/மாலை) வசதியாக இருக்கும்?"
             ),
-            "CUSTOMER_REFUSED": (
-                f"உங்கள் {brand_name} ஆர்டர்{awb_tag} (COD {amt}) டெலிவரி ஏற்கப்படவில்லை. "
+            "REFUSED_NOT_ORDERED": (
+                f"இந்த {brand_name} ஆர்டரை{awb_tag} (COD {amt}) நீங்கள் போடவில்லை என கூரியர் குறித்துள்ளார். "
                 "வீட்டில் யாரேனும் ஆர்டர் செய்திருக்கலாமா? மறு-டெலிவரி நேரம் கூறவும் அல்லது ரத்து/திருப்பி (RTO) அனுப்ப உறுதிப்படுத்தவும்."
+            ),
+            "REFUSED_DOOR": (
+                f"உங்கள் {brand_name} ஆர்டர்{awb_tag} (COD {amt}) டெலிவரி வீட்டு வாசலில் நிராகரிக்கப்பட்டது. "
+                "மறு-டெலிவரி நேரம் அமைக்கலாமா அல்லது ரத்து/திருப்பி (RTO) அனுப்ப உறுதிப்படுத்தவா?"
             ),
             "COD_NOT_READY": (
                 f"ரொக்கப் பணம் தயாராக இல்லாததால் உங்கள் {brand_name} ஆர்டர்{awb_tag} (COD {amt}) டெலிவரி ஆகவில்லை. "
                 "ஆன்லைன்/UPI மூலம் பணம் செலுத்த லிங்க் அனுப்பலாமா அல்லது புதிய டெலிவரி நேரம் அமைக்கலாமா?"
             ),
         }
-        return prefix + bodies.get(reason_code, bodies["CUSTOMER_NOT_REACHABLE"]) + urgency
+        return prefix + bodies.get(key, bodies["CUSTOMER_NOT_REACHABLE"]) + urgency
 
     if language == "hinglish":
         bodies = {
@@ -119,20 +170,36 @@ def render_opener(
                 f"Aapke {brand_name} order{awb_tag} (COD {amt}) ka address incomplete/galat hone ke kaaran delivery nahi ho saki. "
                 "Kripya apna poora address, landmark aur 6-digit pincode share karein."
             ),
+            "ADDRESS_PINCODE": (
+                f"Courier ne aapke {brand_name} order{awb_tag} (COD {amt}) mein pincode mismatch bataya hai. "
+                "Kripya poora sahi address, landmark aur sahi 6-digit pincode share karein."
+            ),
+            "ADDRESS_HOUSE": (
+                f"Aapke {brand_name} order{awb_tag} (COD {amt}) ke address mein house/flat number missing tha. "
+                "Kripya poora address (house/flat number), landmark aur 6-digit pincode share karein."
+            ),
+            "ADDRESS_LANDMARK": (
+                f"Courier aapke {brand_name} order{awb_tag} (COD {amt}) ka address dhoondh nahi paaya, landmark chahiye. "
+                "Kripya poora address, paas ka landmark aur 6-digit pincode share karein."
+            ),
             "FUTURE_DELIVERY_REQUESTED": (
                 f"Aapke {brand_name} order{awb_tag} (COD {amt}) ki delivery baad mein karne ka request mila hai. "
                 "Agle 3 dino mein (Sunday chhodkar) kaunsi date aur slot (subah/dopahar/shaam) sahi rahega?"
             ),
-            "CUSTOMER_REFUSED": (
-                f"Aapke {brand_name} order{awb_tag} (COD {amt}) ki delivery refuse hui hai. "
+            "REFUSED_NOT_ORDERED": (
+                f"Courier ne bataya ki aapne {brand_name} order{awb_tag} (COD {amt}) ke liye kaha ki aapne order nahi kiya. "
                 "Kya ghar mein kisi aur ne order kiya ho sakta hai? Delivery chahiye toh slot batayein, warna cancel/return (RTO) confirm karein."
+            ),
+            "REFUSED_DOOR": (
+                f"Aapke {brand_name} order{awb_tag} (COD {amt}) ki delivery door par refuse hui hai. "
+                "Kya hum naya delivery slot schedule karein, ya order cancel/return (RTO) confirm karein?"
             ),
             "COD_NOT_READY": (
                 f"Cash ready na hone ke kaaran aapka {brand_name} order{awb_tag} (COD {amt}) deliver nahi ho paaya. "
                 "Kya aap online/UPI payment link chahenge ya naya delivery slot schedule karein?"
             ),
         }
-        return prefix + bodies.get(reason_code, bodies["CUSTOMER_NOT_REACHABLE"]) + urgency
+        return prefix + bodies.get(key, bodies["CUSTOMER_NOT_REACHABLE"]) + urgency
 
     bodies = {
         "CUSTOMER_NOT_REACHABLE": (
@@ -143,20 +210,36 @@ def render_opener(
             f"Your {brand_name} order{awb_tag} (COD {amt}) could not be delivered due to an address/pincode issue. "
             "Please share your complete address, a nearby landmark, and your 6-digit pincode."
         ),
+        "ADDRESS_PINCODE": (
+            f"The courier flagged a pincode mismatch on your {brand_name} order{awb_tag} (COD {amt}). "
+            "Please share your complete address, a nearby landmark, and the corrected 6-digit pincode."
+        ),
+        "ADDRESS_HOUSE": (
+            f"Your {brand_name} order{awb_tag} (COD {amt}) could not be delivered because the house/flat number was missing. "
+            "Please share your full address with house/flat number, a nearby landmark, and your 6-digit pincode."
+        ),
+        "ADDRESS_LANDMARK": (
+            f"The courier could not locate your address for {brand_name} order{awb_tag} (COD {amt}) and needs a nearby landmark. "
+            "Please share your complete address, a clear landmark, and your 6-digit pincode."
+        ),
         "FUTURE_DELIVERY_REQUESTED": (
             f"Delivery for your {brand_name} order{awb_tag} (COD {amt}) was postponed as requested. "
             "Please confirm a preferred date (within 3 days, excluding Sunday) and slot (morning/afternoon/evening)."
         ),
-        "CUSTOMER_REFUSED": (
-            f"Your {brand_name} order{awb_tag} (COD {amt}) was marked as refused at delivery. "
+        "REFUSED_NOT_ORDERED": (
+            f"The courier noted your {brand_name} order{awb_tag} (COD {amt}) was reported as not ordered. "
             "Could a family member have placed this order? Share a preferred delivery slot, or confirm if we should cancel/return (RTO)."
+        ),
+        "REFUSED_DOOR": (
+            f"Your {brand_name} order{awb_tag} (COD {amt}) was refused at the door. "
+            "Would you like to schedule a fresh delivery slot, or confirm if we should cancel and return it (RTO)?"
         ),
         "COD_NOT_READY": (
             f"Your {brand_name} order{awb_tag} (COD {amt}) could not be delivered as cash was not ready. "
             "Would you like an online/UPI payment link to switch to prepaid, or schedule a new delivery slot?"
         ),
     }
-    return prefix + bodies.get(reason_code, bodies["CUSTOMER_NOT_REACHABLE"]) + urgency
+    return prefix + bodies.get(key, bodies["CUSTOMER_NOT_REACHABLE"]) + urgency
 
 
 def render_confirmation_prompt(
@@ -370,6 +453,15 @@ def render_missing_field_prompt(language: str, action: str, missing: str) -> str
             return "Kripya apne address ka sahi 6-digit pincode share karein."
         return "Could you please share the 6-digit pincode for your delivery address?"
 
+    if missing == "landmark":
+        if language == "hi":
+            return "धन्यवाद! डिलीवरी में आसानी के लिए क्या आप कोई नज़दीकी लैंडमार्क बता सकते हैं? (नहीं है तो 'कोई लैंडमार्क नहीं' लिखें)"
+        if language == "ta":
+            return "நன்றி! எளிதாக கண்டறிய அருகிலுள்ள அடையாளம் (landmark) ஏதேனும் உள்ளதா? (இல்லையெனில் 'அடையாளம் இல்லை' எனப் பதிலளிக்கலாம்)"
+        if language == "hinglish":
+            return "Dhanyawad! Kya aap koi paas ka landmark bata sakte hain? (Nahi hai toh 'no landmark' likh dein)"
+        return "Thanks! Could you share a nearby landmark for this address? (Reply 'no landmark' if there isn't one.)"
+
     if language == "hi":
         return "कृपया पूरा पता (मकान/फ्लैट नंबर, गली/सेक्टर) और नज़दीकी लैंडमार्क साझा करें।"
     if language == "ta":
@@ -512,6 +604,17 @@ def render_human_escalation(language: str) -> str:
     if language == "hinglish":
         return "Main aapki request hamari support team ko transfer kar raha hoon. Woh jaldi aapse sampark karenge."
     return "I am connecting you with our support team now. An operations specialist will follow up shortly."
+
+
+def render_already_paid(language: str) -> str:
+    """Acknowledge prior payment safely — never sends a new payment link, flags Ops to verify."""
+    if language == "hi":
+        return "यह बताने के लिए धन्यवाद कि आप पहले ही भुगतान कर चुके हैं। मैं नया पेमेंट लिंक नहीं भेज रहा हूँ — मैंने इसे हमारी सपोर्ट/ऑपरेशंस टीम को सत्यापित करने के लिए सौंप दिया है।"
+    if language == "ta":
+        return "நீங்கள் ஏற்கனவே பணம் செலுத்திவிட்டதைத் தெரிவித்ததற்கு நன்றி. நான் புதிய பேமெண்ட் லிங்க் அனுப்ப மாட்டேன் — இதை சரிபார்க்க எங்கள் ஆதரவு/ஆபரேஷன்ஸ் குழுவிடம் ஒப்படைத்துள்ளோம்."
+    if language == "hinglish":
+        return "Batane ke liye dhanyawad ki aapne payment pehle hi kar diya hai. Main naya payment link nahi bhej raha hoon — maine ise hamari support/ops team ko verify karne ke liye flag kar diya hai."
+    return "Thanks for letting us know you already paid. I won't send another payment link — I've flagged this for our operations team to verify the payment and confirm your delivery."
 
 
 def render_ambiguous_tms_escalation(language: str) -> str:

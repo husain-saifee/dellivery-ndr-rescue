@@ -20,13 +20,19 @@ class Settings(BaseSettings):
     enable_background_workers: bool = False
     respect_quiet_hours: bool = True
     seed_demo_on_empty: bool = False
+    infer_lang_from_city: bool = False
+    tms_get_deadline_seconds: float = 10.0
+    tms_write_deadline_seconds: float = 20.0
+    tms_webhook_secret: str = ""
 
-    # Pure Gemini 2.5 Flash (thinking_budget=0) -> gemini-2.5-flash-lite fallback -> escalate safely.
+    # Tier-2 Gemini 3.5 Flash-Lite (MINIMAL) -> gemini-3.1-flash-lite (MINIMAL) fallback -> outage rescue.
     gemini_api_key: str = ""
     google_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_lite_model: str = "gemini-2.5-flash-lite"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_lite_model: str = "gemini-3.1-flash-lite"
     llm_timeout_seconds: float = 10.0
+    llm_input_inr_per_1m: float | None = None
+    llm_output_inr_per_1m: float | None = None
 
     whatsapp_utility_fee_inr: float = 0.15
     reminder_delay_seconds: int = 900

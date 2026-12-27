@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db.models import Conversation, Shipment, TimelineEvent, VoiceCall, utcnow
-from app.safety.pii import mask_text, register_pii_vault
+from app.safety.pii import mask_text
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,6 @@ async def trigger_voice_fallback(
     provider_webhook_url: str | None = None,
 ) -> VoiceCall:
     """Create and optionally dispatch an outbound IVR voice fallback call with zero PII."""
-    register_pii_vault(shipment.pii_vault)
     key_hash = conversation.tms_api_key_hash or shipment.tms_api_key_hash or "default"
 
     script_masked = build_ivr_script_masked(

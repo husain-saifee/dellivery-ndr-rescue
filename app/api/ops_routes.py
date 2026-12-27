@@ -166,6 +166,40 @@ def get_ops_metrics(
         round(total_cost_inr / rescued_count, 4) if rescued_count > 0 else 0.0
     )
 
+    cod_at_risk_inr = 0.0
+    cod_rescued_inr = 0.0
+    by_reason: dict[str, dict[str, Any]] = {}
+    for c in conversations:
+        ship = c.shipment
+        cod = float(ship.cod_amount or 0.0) if ship is not None else 0.0
+        reason = ship.reason_code if ship is not None else "UNKNOWN"
+        bucket = by_reason.setdefault(
+            reason,
+            {"total": 0, "rescued": 0, "rto": 0, "opted_out": 0, "needs_human": 0},
+        )
+        bucket["total"] += 1
+        cod_at_risk_inr += cod
+        if c.state in _RESCUED_STATES:
+            cod_rescued_inr += cod
+            bucket["rescued"] += 1
+        elif c.state in _RTO_STATES:
+            bucket["rto"] += 1
+        if c.opted_out or c.state == "CLOSED_OPT_OUT":
+            bucket["opted_out"] += 1
+        if c.needs_human or c.human_takeover:
+            bucket["needs_human"] += 1
+    for bucket in by_reason.values():
+        bucket["rescued_pct"] = (
+            round((bucket["rescued"] / bucket["total"]) * 100.0, 1) if bucket["total"] > 0 else 0.0
+        )
+
+    dup_stmt = select(func.count(TMSAction.id)).where(TMSAction.status == "RECONCILED")
+    if source and source != "all":
+        dup_stmt = dup_stmt.join(Conversation, TMSAction.conversation_id == Conversation.id).where(
+            Conversation.source == source
+        )
+    duplicate_writes_prevented = int(db.scalar(dup_stmt) or 0)
+
     return {
         "contacted": contacted,
         "resolved": resolved,
@@ -179,6 +213,10 @@ def get_ops_metrics(
         "total_cost_inr": total_cost_inr,
         "rto_freight_saved_low_inr": round(rescued_count * 150.0, 2),
         "rto_freight_saved_high_inr": round(rescued_count * 200.0, 2),
+        "cod_at_risk_inr": round(cod_at_risk_inr, 2),
+        "cod_rescued_inr": round(cod_rescued_inr, 2),
+        "duplicate_writes_prevented": duplicate_writes_prevented,
+        "by_reason": dict(sorted(by_reason.items())),
     }
 
 

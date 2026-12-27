@@ -9,7 +9,18 @@ from typing import Any
 _LOCK = threading.RLock()
 _MAX_REGISTRY_ENTRIES = 10_000
 _SENSITIVE_SECRETS: OrderedDict[str, str] = OrderedDict()
-_VAULT_LITERALS: OrderedDict[str, str] = OrderedDict()
+_SECRETS_RE: re.Pattern[str] | None = None
+
+_UNICODE_DIGIT_MAP = str.maketrans(
+    "०१२३४५६७८९௦௧௨௩௪௫௬௭௮௯",
+    "01234567890123456789",
+)
+
+
+def to_ascii_digits(text: str) -> str:
+    """Convert Devanagari (०-९) and Tamil (௦-௯) digits to ASCII 0-9."""
+    return str(text or "").translate(_UNICODE_DIGIT_MAP)
+
 
 # UPI IDs (checked before phone/email so 9876543210@ybl masks cleanly as [UPI_ID]).
 _UPI_ID_RE = re.compile(
@@ -45,18 +56,30 @@ _VAULT_TAG_MAP: dict[str, str] = {
 _FILTER_INSTANCE: PIIRedactingFilter | None = None
 
 
-def _bounded_set(store: OrderedDict[str, str], key: str, tag: str) -> None:
-    if not key:
+def _rebuild_secrets_regex_locked() -> None:
+    global _SECRETS_RE
+    if not _SENSITIVE_SECRETS:
+        _SECRETS_RE = None
         return
+    ordered = sorted(_SENSITIVE_SECRETS.keys(), key=len, reverse=True)
+    _SECRETS_RE = re.compile("|".join(re.escape(s) for s in ordered))
+
+
+def _bounded_set(store: OrderedDict[str, str], key: str, tag: str) -> bool:
+    if not key:
+        return False
+    is_new_or_changed = store.get(key) != tag
     if key in store:
         store.move_to_end(key)
     store[key] = tag
     while len(store) > _MAX_REGISTRY_ENTRIES:
         store.popitem(last=False)
+        is_new_or_changed = True
+    return is_new_or_changed
 
 
 def register_sensitive_secret(secret: str | None) -> None:
-    """Thread-safely register a sensitive literal (e.g., API key/token) for log redaction."""
+    """Thread-safely register a sensitive literal (e.g., API key/token) and rebuild the cached regex."""
     if not secret:
         return
     clean = str(secret).strip()
@@ -68,38 +91,18 @@ def register_sensitive_secret(secret: str | None) -> None:
         else "[REDACTED]"
     )
     with _LOCK:
-        _bounded_set(_SENSITIVE_SECRETS, clean, tag)
+        if _bounded_set(_SENSITIVE_SECRETS, clean, tag):
+            _rebuild_secrets_regex_locked()
 
 
 def register_pii_vault(pii_vault: dict[str, Any] | None) -> None:
-    """Register high-entropy PII vault literals for global log redaction.
-    Enforces len >= 4 for names and len >= 10 for street addresses to prevent
-    cross-tenant log corruption on short/common words (e.g. Ram, Dev, Sai)."""
-    if not pii_vault:
-        return
-    with _LOCK:
-        for key, tag in _VAULT_TAG_MAP.items():
-            val = pii_vault.get(key)
-            if not isinstance(val, str):
-                continue
-            clean = val.strip()
-            if tag == "[PHONE]":
-                digits = re.sub(r"\D", "", clean)
-                if len(digits) >= 10:
-                    _bounded_set(_VAULT_LITERALS, digits, "[PHONE]")
-                    _bounded_set(_VAULT_LITERALS, digits[-10:], "[PHONE]")
-                if len(clean) >= 10:
-                    _bounded_set(_VAULT_LITERALS, clean, "[PHONE]")
-            elif tag == "[ADDRESS_REDACTED]":
-                if len(clean) >= 10:
-                    _bounded_set(_VAULT_LITERALS, clean, tag)
-            else:
-                if len(clean) >= 4:
-                    _bounded_set(_VAULT_LITERALS, clean, tag)
+    """Deprecated no-op retained for import compatibility.
+    Per-shipment PII is scrubbed strictly via mask_text(..., pii_vault=...) to avoid O(N) log overhead."""
+    _ = pii_vault
 
 
 def _replace_literal_ci(text: str, literal: str, replacement: str, *, min_len: int = 4) -> str:
-    clean = literal.strip()
+    clean = to_ascii_digits(literal).strip()
     if len(clean) < min_len:
         return text
     escaped = re.escape(clean)
@@ -120,6 +123,22 @@ def _mask_patterns(text: str) -> str:
     return masked
 
 
+def _mask_secrets(text: str) -> str:
+    with _LOCK:
+        pattern = _SECRETS_RE
+        if pattern is None:
+            return text
+        snapshot = dict(_SENSITIVE_SECRETS)
+    return pattern.sub(lambda m: snapshot.get(m.group(0), "[REDACTED]"), text)
+
+
+def _mask_for_log(text: str) -> str:
+    """O(1) log redaction: Unicode digits -> 7 static regexes -> 1 cached secrets alternation regex."""
+    if not text:
+        return text
+    return _mask_secrets(_mask_patterns(to_ascii_digits(text)))
+
+
 def mask_text(
     text: str,
     pii_vault: dict[str, Any] | None = None,
@@ -128,12 +147,12 @@ def mask_text(
     include_registered: bool = False,
     address_tag: str = "[ADDRESS_REDACTED]",
 ) -> str:
-    """Mask phones (incl. 91-prefix), UPI IDs, emails, PAN, Aadhaar, cards, API keys,
-    per-shipment pii_vault literals (word-boundary, len >= 4), and extra_redactions."""
+    """Mask Unicode digits, phones (incl. 91-prefix), UPI IDs, emails, PAN, Aadhaar, cards,
+    API keys, per-shipment pii_vault literals (word-boundary, len >= 4), and extra_redactions."""
     if not text:
         return text
 
-    masked = _mask_patterns(text)
+    masked = _mask_patterns(to_ascii_digits(text))
 
     # Pass 1: per-shipment pii_vault literals (longest first, word boundary, len >= 4)
     if pii_vault:
@@ -143,7 +162,7 @@ def mask_text(
             if isinstance(val, str) and len(val.strip()) >= 4:
                 vault_pairs.append((val.strip(), tag))
             if isinstance(val, str) and tag == "[PHONE]":
-                digits = re.sub(r"\D", "", val)
+                digits = re.sub(r"\D", "", to_ascii_digits(val))
                 if len(digits) >= 10:
                     vault_pairs.append((digits[-10:], "[PHONE]"))
         vault_pairs.sort(key=lambda pair: len(pair[0]), reverse=True)
@@ -154,7 +173,7 @@ def mask_text(
     if extra_redactions:
         extras = sorted(
             {
-                item.strip()
+                to_ascii_digits(item).strip()
                 for item in extra_redactions
                 if isinstance(item, str) and len(item.strip()) >= 4
             },
@@ -164,31 +183,23 @@ def mask_text(
         for literal in extras:
             masked = _replace_literal_ci(masked, literal, address_tag, min_len=4)
 
-    # Pass 3: globally registered secrets/vault literals (for logging filter)
+    # Pass 3: cached sensitive secrets alternation regex (API keys/tokens only; O(1))
     if include_registered:
-        reg_pairs: list[tuple[str, str]] = []
-        with _LOCK:
-            for secret, tag in _SENSITIVE_SECRETS.items():
-                reg_pairs.append((secret, tag))
-            for literal, tag in _VAULT_LITERALS.items():
-                reg_pairs.append((literal, tag))
-        reg_pairs.sort(key=lambda pair: len(pair[0]), reverse=True)
-        for literal, tag in reg_pairs:
-            masked = _replace_literal_ci(masked, literal, tag, min_len=4)
+        masked = _mask_secrets(masked)
 
     return masked
 
 
 def mask_ops_display_text(text: str, pii_vault: dict[str, Any] | None = None) -> str:
-    """Scrub phones, emails, UPI IDs, PAN, Aadhaar, cards, API keys, and vault phones
+    """Scrub Unicode-digit phones, emails, UPI IDs, PAN, Aadhaar, cards, API keys, and vault phones
     from Ops API display payloads even when masked-view toggle is off."""
     if not text:
         return text
-    masked = _mask_patterns(text)
+    masked = _mask_patterns(to_ascii_digits(text))
     if pii_vault:
         phone = pii_vault.get("customer_phone")
         if isinstance(phone, str):
-            digits = re.sub(r"\D", "", phone)
+            digits = re.sub(r"\D", "", to_ascii_digits(phone))
             if len(digits) >= 10:
                 masked = _replace_literal_ci(masked, digits[-10:], "[PHONE]", min_len=10)
     return masked
@@ -196,25 +207,38 @@ def mask_ops_display_text(text: str, pii_vault: dict[str, Any] | None = None) ->
 
 def mask_address_for_logs(pincode: str | None) -> str:
     """Return a PII-safe representation of a newly captured address with optional pincode."""
-    clean_pin = str(pincode).strip() if pincode else ""
+    clean_pin = to_ascii_digits(str(pincode)).strip() if pincode else ""
     if clean_pin:
         return f"[NEW_ADDRESS_CAPTURED], PIN {clean_pin}"
     return "[NEW_ADDRESS_CAPTURED]"
 
 
 class PIIRedactingFilter(logging.Filter):
-    """Global logging filter scrubbing phones, UPI IDs, emails, PAN, Aadhaar, cards, API keys, and vault PII."""
+    """O(1) logging filter scrubbing static PII regexes + cached API-key secrets.
+    Preserves uvicorn.access arg tuples so AccessFormatter never crashes unpacking None."""
 
     _EXC_FORMATTER = logging.Formatter()
 
     def filter(self, record: logging.LogRecord) -> bool:
-        try:
-            rendered = record.getMessage()
-        except Exception:
-            rendered = str(record.msg)
-        masked = mask_text(rendered, include_registered=True)
-        record.msg = masked
-        record.args = None
+        if (
+            record.name == "uvicorn.access"
+            and isinstance(record.args, tuple)
+            and len(record.args) >= 5
+        ):
+            record.args = tuple(
+                _mask_for_log(arg) if isinstance(arg, str) else arg
+                for arg in record.args
+            )
+            if isinstance(record.msg, str):
+                record.msg = _mask_for_log(record.msg)
+        else:
+            try:
+                rendered = record.getMessage()
+            except Exception:
+                rendered = str(record.msg)
+            record.msg = _mask_for_log(rendered)
+            record.args = None
+
         if record.exc_info and not record.exc_text:
             try:
                 record.exc_text = self._EXC_FORMATTER.formatException(record.exc_info)
@@ -222,7 +246,7 @@ class PIIRedactingFilter(logging.Filter):
                 record.exc_text = None
             record.exc_info = None
         if record.exc_text:
-            record.exc_text = mask_text(record.exc_text, include_registered=True)
+            record.exc_text = _mask_for_log(record.exc_text)
         return True
 
 

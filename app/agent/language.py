@@ -57,6 +57,8 @@ _AMBIGUOUS_SHORT_ACK_RE = re.compile(
     re.IGNORECASE,
 )
 
+from app.config import get_settings
+
 SCRIPT_BY_LANGUAGE: dict[str, str] = {
     "en": "latin",
     "hinglish": "latin",
@@ -69,13 +71,26 @@ def script_for_language(language: str) -> str:
     return SCRIPT_BY_LANGUAGE.get(language, "latin")
 
 
-def infer_opener_language(preferred_language: str | None, city: str | None) -> str:
-    """Use explicit preferred_language when known; otherwise infer smart city prior."""
+def infer_opener_language(
+    preferred_language: str | None,
+    city: str | None,
+    *,
+    infer_from_city: bool | None = None,
+) -> str:
+    """Use explicit preferred_language when known; default null to English unless infer_lang_from_city=True."""
     raw = (preferred_language or "").strip().lower()
     if raw in SCRIPT_BY_LANGUAGE:
         return raw
+    use_city = get_settings().infer_lang_from_city if infer_from_city is None else infer_from_city
+    if not use_city:
+        return "en"
     city_key = (city or "").strip().lower()
     return _CITY_OPENER_PRIOR.get(city_key, "en")
+
+
+_ADDR_EN_WORDS: frozenset[str] = frozenset(
+    {"flat", "house", "plot", "road", "cross", "street", "lane", "nagar", "colony", "sector", "apartment"}
+)
 
 
 def detect_language_and_script(
@@ -93,7 +108,9 @@ def detect_language_and_script(
     words = {w.lower() for w in _WORD_RE.findall(clean)}
     if words & _TANGLISH_LEXICON:
         return ("ta", "latin")
-    if words & _HINGLISH_LEXICON:
+    hinglish_hits = words & _HINGLISH_LEXICON
+    # Keep English addresses with "ke paas" landmark marker in English.
+    if hinglish_hits and not (hinglish_hits <= {"ke", "paas"} and (words & _ADDR_EN_WORDS)):
         return ("hinglish", "latin")
 
     if (

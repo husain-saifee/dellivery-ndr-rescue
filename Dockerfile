@@ -7,6 +7,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
 COPY frontend/index.html frontend/tsconfig.json frontend/tsconfig.node.json frontend/vite.config.ts frontend/tailwind.config.js frontend/components.json ./
+COPY frontend/public ./public
 COPY frontend/src ./src
 RUN npm run build
 
@@ -31,7 +32,7 @@ COPY --from=frontend-builder /build/app/static ./app/static
 COPY eval ./eval
 COPY docs ./docs
 COPY scripts ./scripts
-COPY sample_conversations.jsonl ndr_events.jsonl ./
+COPY sample_conversations.jsonl ./
 
 EXPOSE 8000
 

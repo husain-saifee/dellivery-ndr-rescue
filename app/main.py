@@ -16,6 +16,7 @@ from app.api.chat_routes import router as chat_router
 from app.api.eval_routes import router as eval_router
 from app.api.ops_routes import router as ops_router
 from app.api.voice_routes import router as voice_router
+from app.api.webhook_routes import router as webhook_router
 from app.config import get_settings
 from app.db.session import get_session_factory, init_db
 from app.safety.pii import install_global_log_filter, register_sensitive_secret
@@ -88,6 +89,7 @@ app.include_router(eval_router)
 app.include_router(chat_router)
 app.include_router(ops_router)
 app.include_router(voice_router)
+app.include_router(webhook_router)
 
 
 @app.get("/api/health")

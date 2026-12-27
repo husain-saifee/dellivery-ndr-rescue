@@ -12,6 +12,7 @@ from app.safety.pii import (
     mask_text,
     register_pii_vault,
     register_sensitive_secret,
+    to_ascii_digits,
 )
 
 __all__ = [
@@ -26,4 +27,5 @@ __all__ = [
     "register_pii_vault",
     "register_sensitive_secret",
     "render_no_promise_refusal",
+    "to_ascii_digits",
 ]

@@ -15,10 +15,12 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-# Approximate INR pricing per 1M tokens (USD->INR ~85)
+# Default INR pricing per 1M tokens (at ₹85/USD).
+# Override via LLM_INPUT_INR_PER_1M / LLM_OUTPUT_INR_PER_1M env vars for exact billing.
 _PRICING_PER_1M_INR: dict[str, tuple[float, float]] = {
-    "gemini-2.5-flash": (12.75, 51.0),       # ~$0.15 in / $0.60 out (thinking off)
-    "gemini-2.5-flash-lite": (8.50, 34.0),   # ~$0.10 in / $0.40 out
+    "gemini-3.5-flash-lite": (25.50, 212.50),  # $0.30 in / $2.50 out at ₹85/USD
+    "gemini-3.1-flash-lite": (21.25, 127.50),  # $0.25 in / est. $1.50 out at ₹85/USD
+    "gemini-2.5-flash": (12.75, 51.0),         # legacy override only (deprecated Dec 1, 2026)
 }
 
 _CLIENT_CACHE: dict[str, Any] = {}
@@ -35,6 +37,7 @@ class LLMAgentOutput(BaseModel):
         "reattempt",
         "address_update",
         "prepaid",
+        "already_paid",
         "rto",
         "opt_out",
         "close_politely",
@@ -90,11 +93,27 @@ class LLMExtractionResult:
 
 
 def _compute_cost_inr(model_name: str, input_tokens: int, output_tokens: int) -> float:
-    in_rate, out_rate = _PRICING_PER_1M_INR.get(model_name, (12.75, 51.0))
+    cfg = get_settings()
+    default_in, default_out = _PRICING_PER_1M_INR.get(model_name, (25.50, 212.50))
+    in_rate = float(cfg.llm_input_inr_per_1m) if cfg.llm_input_inr_per_1m is not None else default_in
+    out_rate = float(cfg.llm_output_inr_per_1m) if cfg.llm_output_inr_per_1m is not None else default_out
     return round(
         (max(0, input_tokens) * in_rate + max(0, output_tokens) * out_rate) / 1_000_000.0,
         6,
     )
+
+
+def _build_thinking_config(model_name: str, types: Any) -> Any:
+    """Return ThinkingConfig compatible with Gemini 3.x (MINIMAL; LOW for 3.8) and 2.5 overrides (budget=0)."""
+    low_name = (model_name or "").lower()
+    if "2.5" in low_name:
+        return types.ThinkingConfig(thinking_budget=0)
+    if "3.8" in low_name:
+        # Verified live: gemini-3.8-flash rejects thinking_level="MINIMAL" with 400 INVALID_ARGUMENT.
+        return types.ThinkingConfig(thinking_level="LOW")
+    if "gemini-3" in low_name:
+        return types.ThinkingConfig(thinking_level="MINIMAL")
+    return None
 
 
 def _get_genai_client(api_key: str) -> Any:
@@ -120,8 +139,9 @@ HARD RULES:
 6. Off-topic questions (cricket score, phone recommendations, weather, jokes) -> intent="redirect".
 7. Address updates: Extract address_line (house/flat/street), landmark (if mentioned), AND exact numeric pincode string even if malformed (e.g., 5 digits like "41102" must be extracted verbatim so Python can reject it). If the same message ALSO includes a date or slot, extract slot_date and slot_window too.
 8. Dates: Resolve relative dates ("kal", "parso", "naalai", "tomorrow", "day after tomorrow") strictly using the provided IST calendar table. Do NOT reject Sunday or >3 days silently — extract the resolved ISO YYYY-MM-DD so deterministic policy checks can explain the rule.
-9. Script lock: draft_reply must be concise, warm, strictly in required_language and required_script (Devanagari for hi, Tamil script for ta, Roman Latin for en/hinglish). Never invent payment URLs.
+9. Script lock: draft_reply must be concise, warm, strictly in required_language and required_script (Devanagari for hi, Tamil script for ta, Roman Latin for en/hinglish). Never invent payment URLs, and NEVER claim a delivery, address update, payment link, or cancellation has been or is being scheduled/completed.
 10. When awaiting_confirmation is true: "yes/haan/sari/ok/done" -> confirm_yes; "no/nahi/galat/illai" -> confirm_no; if customer changes date/slot/address ("yes but make it evening") -> intent="reattempt"/"address_update" with the new fields.
+11. Already paid: If customer says they already paid (e.g., "already paid via UPI", "payment done", "पेमेंट कर दिया", "பணம் செலுத்திவிட்டேன்"), set intent="already_paid" (NOT "prepaid").
 """
 
 
@@ -170,8 +190,8 @@ def build_masked_prompt(
 
 
 class LLMClient:
-    """Pure Gemini 2.5 Flash (thinking_budget=0) client with strict Pydantic response_schema,
-    2 fast transient retries, and gemini-2.5-flash-lite fallback. Zero dual-NLU regex drift."""
+    """Gemini 3.5 Flash-Lite (thinking_level=MINIMAL) client with strict Pydantic response_schema,
+    2 fast transient retries, and gemini-3.1-flash-lite fallback."""
 
     def __init__(
         self,
@@ -214,9 +234,9 @@ class LLMClient:
             "response_mime_type": "application/json",
             "response_schema": LLMAgentOutput,
         }
-        # Explicitly disable thinking on Gemini 2.5 Flash to keep latency ~500ms.
-        if "2.5" in model_name:
-            cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+        thinking_cfg = _build_thinking_config(model_name, types)
+        if thinking_cfg is not None:
+            cfg_kwargs["thinking_config"] = thinking_cfg
 
         config = types.GenerateContentConfig(**cfg_kwargs)
         resp = await asyncio.wait_for(
@@ -299,11 +319,15 @@ class LLMClient:
                 )
             except Exception as exc:
                 last_err = exc
+                err_str = str(exc)
                 logger.warning(
                     "LLM %s attempt %d failed: %s", primary, attempt + 1, type(exc).__name__
                 )
+                # Do not burn retries on 429 quota / 404 / 400 config errors — fail over immediately.
+                if any(tok in err_str for tok in ("429", "RESOURCE_EXHAUSTED", "404", "NOT_FOUND", "400", "INVALID_ARGUMENT")):
+                    break
 
-        # Fallback model: gemini-2.5-flash-lite
+        # Fallback model: gemini-3.1-flash-lite (thinking_level=MINIMAL)
         if fallback and fallback != primary:
             try:
                 result = await self._invoke_model(

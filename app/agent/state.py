@@ -64,6 +64,8 @@ class SlotState(BaseModel):
     address_pincode: str | None = None
     address_city: str | None = None
     pincode_verified: bool = False
+    landmark_asked: bool = False
+    landmark_skipped: bool = False
     switch_to_prepaid: bool = False
     rto_reason: str | None = None
     not_ordered_probed: bool = False
@@ -78,6 +80,8 @@ class SlotState(BaseModel):
             "reattempt_slot": self.reattempt_slot,
             "has_address_line1": bool(self.address_line1),
             "has_landmark": bool(self.address_landmark),
+            "landmark_asked": self.landmark_asked,
+            "landmark_skipped": self.landmark_skipped,
             "address_pincode": self.address_pincode,
             "pincode_verified": self.pincode_verified,
             "address_city": self.address_city,

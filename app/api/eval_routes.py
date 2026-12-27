@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from datetime import timedelta
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.agent.orchestrator import process_customer_message, start_conversation
-from app.api import emit_sse, get_tms_client
+from app.agent.orchestrator import process_customer_message, send_reminder_or_escalate, start_conversation
+from app.api import emit_sse, ensure_utc, get_tms_client
 from app.config import get_settings
-from app.db.models import Conversation
+from app.db.models import Conversation, utcnow
 from app.db.session import get_db
 from app.tms.client import TMSClient, TMSNotFoundError
 from app.tms.poller import lookup_shipment_for_eval
@@ -109,3 +112,36 @@ async def post_eval_message(
     return EvalMessagesResponse(
         messages=[EvalMessageItem(text=m) for m in result.messages]
     )
+
+
+class EvalTickRequest(BaseModel):
+    advance_seconds: int = Field(default=0, ge=0)
+    force_escalate: bool = False
+
+
+@router.post("/conversations/{conversation_id}/tick")
+async def tick_eval_conversation(
+    conversation_id: str,
+    request: Request,
+    body: EvalTickRequest | None = None,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    conv = db.get(Conversation, conversation_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    req = body or EvalTickRequest()
+    if req.advance_seconds > 0 and conv.last_message_at is not None:
+        base_dt = ensure_utc(conv.last_message_at) or utcnow()
+        conv.last_message_at = base_dt - timedelta(seconds=req.advance_seconds)
+        db.commit()
+        db.refresh(conv)
+
+    res = await send_reminder_or_escalate(db, conv, force_escalate=req.force_escalate)
+    emit_sse(
+        request,
+        "conversation_updated",
+        {"conversation_id": conv.id, "awb": conv.awb, "state": conv.state},
+    )
+    emit_sse(request, "metrics_updated", {"source": "eval"})
+    return res

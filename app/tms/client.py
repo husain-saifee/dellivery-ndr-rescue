@@ -71,8 +71,11 @@ def compute_idempotency_key(
     payload: dict[str, Any],
     *,
     tms_api_key_hash: str = "default",
+    seq: int = 1,
 ) -> str:
     raw = f"{tms_api_key_hash}:{awb}:{action_type}:{canonical_json(payload)}"
+    if seq > 1:
+        raw = f"{raw}:seq={seq}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
 
 
@@ -155,6 +158,8 @@ class TMSClient:
         rate_limiter: PerKeyRateLimiter | None = None,
         max_rpm: int | None = None,
         backoff_base: float = 0.5,
+        get_deadline_seconds: float | None = None,
+        write_deadline_seconds: float | None = None,
     ) -> None:
         settings = get_settings()
         self.base_url = (base_url or settings.tms_base_url).rstrip("/")
@@ -166,6 +171,12 @@ class TMSClient:
             window_seconds=60.0,
         )
         self.backoff_base = float(backoff_base)
+        self.get_deadline_seconds = float(
+            get_deadline_seconds if get_deadline_seconds is not None else settings.tms_get_deadline_seconds
+        )
+        self.write_deadline_seconds = float(
+            write_deadline_seconds if write_deadline_seconds is not None else settings.tms_write_deadline_seconds
+        )
         self._awb_locks: weakref.WeakValueDictionary[tuple[str, str], asyncio.Lock] = (
             weakref.WeakValueDictionary()
         )
@@ -211,6 +222,22 @@ class TMSClient:
         while len(self._pincode_cache) > _MAX_PINCODE_CACHE_SIZE:
             self._pincode_cache.popitem(last=False)
 
+    def _remaining(self, deadline: float | None) -> float | None:
+        if deadline is None:
+            return None
+        return deadline - time.monotonic()
+
+    async def _sleep_bounded(self, delay: float, deadline: float | None) -> bool:
+        """Sleep up to min(delay, remaining budget). Returns False if deadline already expired."""
+        rem = self._remaining(deadline)
+        if rem is not None:
+            if rem <= 0.0:
+                return False
+            await asyncio.sleep(min(max(0.0, delay), rem))
+            return self._remaining(deadline) > 0.0  # type: ignore[operator]
+        await asyncio.sleep(max(0.0, delay))
+        return True
+
     async def _send_once(
         self,
         method: str,
@@ -220,8 +247,24 @@ class TMSClient:
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
+        deadline: float | None = None,
     ) -> httpx.Response:
-        await self.rate_limiter.acquire(api_key)
+        rem = self._remaining(deadline)
+        if rem is not None:
+            if rem <= 0.0:
+                raise httpx.TimeoutException("TMS wall-clock deadline exceeded")
+            try:
+                await asyncio.wait_for(self.rate_limiter.acquire(api_key), timeout=rem)
+            except asyncio.TimeoutError as exc:
+                raise httpx.TimeoutException("TMS deadline exceeded waiting for rate limiter") from exc
+        else:
+            await self.rate_limiter.acquire(api_key)
+
+        rem_after = self._remaining(deadline)
+        if rem_after is not None and rem_after <= 0.0:
+            raise httpx.TimeoutException("TMS wall-clock deadline exceeded")
+        req_timeout = max(0.1, min(15.0, rem_after)) if rem_after is not None else 15.0
+
         client = self._get_http_client()
         url = f"{self.base_url}{path}"
         headers = adapter.build_headers(api_key, idempotency_key=idempotency_key)
@@ -231,6 +274,7 @@ class TMSClient:
             params=params,
             json=json_body,
             headers=headers,
+            timeout=req_timeout,
         )
 
     async def create_sandbox_tenant(self, tenant_name: str) -> dict[str, Any]:
@@ -248,20 +292,27 @@ class TMSClient:
         params: dict[str, Any] | None = None,
         max_attempts: int = 4,
         max_rate_limit_retries: int = 5,
+        deadline: float | None = None,
     ) -> dict[str, Any]:
+        op_deadline = deadline if deadline is not None else (time.monotonic() + self.get_deadline_seconds)
         attempt = 0
         rl_retries = 0
         last_error = "unknown error"
 
         while attempt < max_attempts:
+            rem = self._remaining(op_deadline)
+            if rem is not None and rem <= 0.0:
+                last_error = "deadline exceeded"
+                break
             try:
-                response = await self._send_once("GET", path, api_key, params=params)
+                response = await self._send_once("GET", path, api_key, params=params, deadline=op_deadline)
             except _TRANSIENT_HTTPX_ERRORS as exc:
                 last_error = f"{type(exc).__name__}"
                 logger.warning("TMS GET %s transient error (attempt %d): %s", path, attempt + 1, last_error)
                 attempt += 1
                 if attempt < max_attempts:
-                    await asyncio.sleep(self._backoff_delay(attempt - 1))
+                    if not await self._sleep_bounded(self._backoff_delay(attempt - 1), op_deadline):
+                        break
                 continue
 
             status = response.status_code
@@ -275,6 +326,9 @@ class TMSClient:
                 await self.rate_limiter.notify_rate_limit(api_key, retry_after)
                 if rl_retries > max_rate_limit_retries:
                     raise TMSRateLimitError(f"TMS GET {path} exceeded 429 retry budget")
+                rem_rl = self._remaining(op_deadline)
+                if rem_rl is not None and retry_after >= rem_rl:
+                    raise TMSRateLimitError(f"TMS GET {path} exceeded wall-clock deadline on 429")
                 continue
 
             if status == 404:
@@ -287,7 +341,8 @@ class TMSClient:
             logger.warning("TMS GET %s returned HTTP %d (attempt %d)", path, status, attempt + 1)
             attempt += 1
             if attempt < max_attempts:
-                await asyncio.sleep(self._backoff_delay(attempt - 1))
+                if not await self._sleep_bounded(self._backoff_delay(attempt - 1), op_deadline):
+                    break
 
         raise TMSError(f"TMS GET {path} failed after {max_attempts} attempts: {last_error}")
 
@@ -312,8 +367,8 @@ class TMSClient:
             params["per_page"] = per_page
         return await self._get_json_with_retry(adapter.NDR_LIST_PATH, api_key, params=params)
 
-    async def get_shipment(self, api_key: str, awb: str) -> dict[str, Any]:
-        return await self._get_json_with_retry(adapter.shipment_path(awb), api_key)
+    async def get_shipment(self, api_key: str, awb: str, *, deadline: float | None = None) -> dict[str, Any]:
+        return await self._get_json_with_retry(adapter.shipment_path(awb), api_key, deadline=deadline)
 
     async def check_pincode(
         self,
@@ -398,10 +453,11 @@ class TMSClient:
         If reconcile GET stays unreachable, raises TMSAmbiguousError — NEVER blind-retries POST."""
         key_hash = hash_api_key(api_key)
         lock = self._get_awb_lock(key_hash, awb)
+        op_deadline = time.monotonic() + self.write_deadline_seconds
 
         async with lock:
             idempotency_key = compute_idempotency_key(
-                awb, action_type, payload, tms_api_key_hash=key_hash
+                awb, action_type, payload, tms_api_key_hash=key_hash, seq=1
             )
 
             existing = db.scalar(
@@ -414,6 +470,61 @@ class TMSClient:
                 if shipment is not None and isinstance(shipment.tms_snapshot, dict)
                 else {}
             )
+
+            path, request_body = adapter.build_write_request(
+                action_type,
+                awb,
+                payload,
+                default_city=default_city,
+            )
+
+            # A -> B -> A guard: only bump seq when a newer CONFIRMED/RECONCILED write
+            # of the same action_type superseded existing AND live TMS differs from target.
+            if existing is not None and existing.status in ("CONFIRMED", "RECONCILED"):
+                superseded = db.scalar(
+                    select(TMSAction.id)
+                    .where(
+                        TMSAction.tms_api_key_hash == key_hash,
+                        TMSAction.awb == awb,
+                        TMSAction.action_type == action_type,
+                        TMSAction.id > existing.id,
+                        TMSAction.status.in_(("CONFIRMED", "RECONCILED")),
+                    )
+                    .limit(1)
+                )
+                if superseded is not None:
+                    db.commit()  # close read TX before live reconcile GET
+                    try:
+                        live_snap = await self.get_shipment(api_key, awb, deadline=op_deadline)
+                    except TMSError as exc:
+                        raise TMSAmbiguousError(
+                            f"TMS reconcile GET unreachable during A->B->A check for {awb}: {type(exc).__name__}"
+                        ) from exc
+                    if adapter.is_state_applied(live_snap, action_type, request_body, baseline_snapshot=None):
+                        db.commit()
+                        return TMSWriteResult(
+                            ok=True,
+                            status="RECONCILED",
+                            idempotency_key=idempotency_key,
+                            shipment=live_snap,
+                            payment_link=live_snap.get("payment_link"),
+                            attempts=existing.attempts,
+                            http_status=existing.http_status,
+                            latency_ms=existing.latency_ms,
+                            reconciled_from_get=True,
+                        )
+                    baseline_snapshot = dict(live_snap)
+                    for seq in range(2, 21):
+                        cand_key = compute_idempotency_key(
+                            awb, action_type, payload, tms_api_key_hash=key_hash, seq=seq
+                        )
+                        cand_row = db.scalar(
+                            select(TMSAction).where(TMSAction.idempotency_key == cand_key)
+                        )
+                        if cand_row is None or cand_row.status not in ("CONFIRMED", "RECONCILED"):
+                            idempotency_key = cand_key
+                            existing = cand_row
+                            break
 
             if existing is not None and existing.status in ("CONFIRMED", "RECONCILED"):
                 snap = dict(baseline_snapshot)
@@ -429,13 +540,6 @@ class TMSClient:
                     latency_ms=existing.latency_ms,
                     reconciled_from_get=bool(existing.reconciled_from_get),
                 )
-
-            path, request_body = adapter.build_write_request(
-                action_type,
-                awb,
-                payload,
-                default_city=default_city,
-            )
 
             if existing is not None:
                 action_id = existing.id
@@ -507,6 +611,7 @@ class TMSClient:
                         api_key,
                         json_body=request_body,
                         idempotency_key=idempotency_key,
+                        deadline=op_deadline,
                     )
                     latency_ms = int((time.monotonic() - t0) * 1000)
                     http_status = response.status_code
@@ -564,13 +669,16 @@ class TMSClient:
                         retry_after = _parse_retry_after(response, default=2.0)
                         logger.warning("TMS POST %s hit 429, pausing %.2fs", path, retry_after)
                         await self.rate_limiter.notify_rate_limit(api_key, retry_after)
-                        if rl_retries > max_rl_retries:
+                        rem_rl = self._remaining(op_deadline)
+                        deadline_hit = rem_rl is not None and retry_after >= rem_rl
+                        if rl_retries > max_rl_retries or deadline_hit:
+                            reason = "Wall-clock deadline exceeded on HTTP 429" if deadline_hit else "HTTP 429 rate-limit retries exhausted"
                             action_row = db.get(TMSAction, action_id)
                             if action_row is not None:
                                 action_row.status = "FAILED"
                                 action_row.attempts = attempt_no
                                 action_row.http_status = 429
-                                action_row.last_error = "HTTP 429 rate-limit retries exhausted"
+                                action_row.last_error = reason
                             db.add(
                                 TimelineEvent(
                                     tms_api_key_hash=key_hash,
@@ -588,7 +696,7 @@ class TMSClient:
                             )
                             db.commit()
                             raise TMSRateLimitError(
-                                f"TMS write {action_type} for {awb} exceeded 429 retry budget"
+                                f"TMS write {action_type} for {awb}: {reason}"
                             )
                         continue
 
@@ -677,7 +785,7 @@ class TMSClient:
                 db.commit()
 
                 try:
-                    reconciled_shipment = await self.get_shipment(api_key, awb)
+                    reconciled_shipment = await self.get_shipment(api_key, awb, deadline=op_deadline)
                 except TMSError as exc:
                     # NEVER blind-retry POST if reconcile GET stays unreachable!
                     err_msg = (
@@ -756,7 +864,8 @@ class TMSClient:
                 # Confirmed NOT applied via GET -> safe to retry POST with identical Idempotency-Key
                 attempt += 1
                 if attempt < max_attempts:
-                    await asyncio.sleep(self._backoff_delay(attempt - 1))
+                    if not await self._sleep_bounded(self._backoff_delay(attempt - 1), op_deadline):
+                        break
 
             action_row = db.get(TMSAction, action_id)
             last_err = action_row.last_error if action_row is not None else "unknown"

@@ -26,8 +26,8 @@ _OPT_OUT_PHRASE_RE = re.compile(
     r"|स्टॉप"
     r"|நிறுத்துங்கள்"
     r"|வேண்டாம்\s*நிறுத்து"
-    r"|மெசேஜ்\s*வேண்டாம்"
-    r"|செய்தி\s*அனுப்பாதீர்கள்"
+    r"|மெசேஜ்\s*(?:வேண்டாம்|நிறுத்து)"
+    r"|செய்தி\s*(?:அனுப்பாதீர்கள்|வேண்டாம்|நிறுத்து)"
     r")",
     re.IGNORECASE,
 )
@@ -38,16 +38,19 @@ _FORBIDDEN_KEYWORD_RE = re.compile(
     r"\b(?:refund|discount|cash\s*back|cashback|voucher|coupon|waive|waiver)\b"
     r"|\b\d+\s*%\s*off\b"
     r"|\bextra\s+off\b"
+    r"|(?:₹|rs\.?|inr)\s*\d+\s*(?:off|less|kam|discount|cashback)\b"
+    r"|\b\d+\s*(?:rs\.?|rupees?)\s*(?:off|less|kam|discount)\b"
     r"|\bfree\s+(?:delivery|shipping)\b"
-    r"|\bdelivery\s+charge\s*(?:maaf|waived?|free|off)\b"
-    r"|\bprice\s+kam\b|\bkam\s+rate\b"
+    r"|\bdelivery\s+(?:fee|charge)s?\s*(?:maaf|waived?|free|off)\b"
+    r"|\bwaive(?:\s+off)?\s+(?:the\s+)?(?:delivery|shipping|cod)?\s*(?:fee|charges?)\b"
+    r"|\b(?:price|thoda)\s+kam(?:\s+kar\w*)?\b|\bkam\s+rate\b"
     r"|\b(?:paise|paisa)\s+wapas\b"
     r"|\bchhoot\b"
-    r"|छूट"
+    r"|छूट|डिस्काउंट|कैशबैक|मुफ्त|मुफ़्त"
     r"|रिफंड"
     r"|वापसी\s*पैसे"
     r"|पैसे\s*वापस"
-    r"|தள்ளுபடி"
+    r"|தள்ளுபடி|ரீஃபண்ட்|கேஷ்பேக்|இலவச\s*(?:டெலிவரி|ஷிப்பிங்)"
     r"|பணம்\s*திரும்ப"
     r")",
     re.IGNORECASE,
@@ -84,13 +87,26 @@ _AFFIRMATIVE_PROMISE_RE = re.compile(
 )
 
 
+_NON_OPTOUT_TARGET_RE = re.compile(
+    r"(?:(?:link|payment|order|parcel|delivery|item|product|लिंक|पेमेंट|ऑर्डर|पार्सल|डिलीवरी|லிங்க்|ஆர்டர்)\s*(?:dobara\s+|again\s+)?(?:mat\s+bhej\w*|मत\s*भेज(?:ो|िए)?))",
+    re.IGNORECASE,
+)
+_EXPLICIT_MSG_OPTOUT_RE = re.compile(
+    r"(?:\b(?:stop|unsubscribe|opt[\s\-]?out|deregister|msg|message|messages|texts?|whatsapp)\b|मैसेज|संदेश|स्टॉप|மெசேஜ்|செய்தி|நிறுத்து)",
+    re.IGNORECASE,
+)
+
+
 def is_opt_out(text: str) -> bool:
-    """Return True if customer message is an explicit or indirect STOP/opt-out request."""
+    """Return True if customer message is an explicit or indirect STOP/opt-out request.
+    Avoids false positives like 'link mat bhejo' / 'लिंक मत भेजो' (already-paid requests)."""
     if not text or not text.strip():
         return False
     clean = text.strip()
     if _EXACT_STOP_RE.match(clean):
         return True
+    if _NON_OPTOUT_TARGET_RE.search(clean) and not _EXPLICIT_MSG_OPTOUT_RE.search(clean):
+        return False
     return bool(_OPT_OUT_PHRASE_RE.search(clean))
 
 
